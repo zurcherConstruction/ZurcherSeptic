@@ -103,8 +103,9 @@ function assertCompanyFileUrl(url) {
   } catch {
     throw new Error('Invalid URL');
   }
-  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' || !cloud || !parsed.pathname.startsWith(`/${cloud}/`)) {
+  // Cuenta principal y, si está configurada, la temporal (CLOUDINARY_TEMP_*)
+  const clouds = [process.env.CLOUDINARY_CLOUD_NAME, process.env.CLOUDINARY_TEMP_CLOUD_NAME].filter(Boolean);
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' || !clouds.some(cloud => parsed.pathname.startsWith(`/${cloud}/`))) {
     throw new Error('Only files stored in the company Cloudinary account (URLs found in system records) can be read');
   }
   return parsed;
