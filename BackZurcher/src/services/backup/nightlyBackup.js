@@ -141,7 +141,8 @@ async function backupFiles(drive, { maxFiles = Number(process.env.BACKUP_MAX_FIL
           name: item.fileName,
           buffer,
           mimeType: mimeFor(item.fileName),
-          appProperties: item.url.length < 120 ? { sourceUrl: item.url } : undefined,
+          // Drive limita cada propiedad a 124 bytes (nombre + valor)
+          appProperties: Buffer.byteLength(`sourceUrl${item.url}`, 'utf8') <= 124 ? { sourceUrl: item.url } : undefined,
         });
         await BackupFile.upsert({ url: item.url, driveFileId: up.id, folder: item.folder, size: buffer.length, status: 'done', attempts: (prev?.attempts || 0) + 1, lastError: null });
         stats.uploaded++; stats.bytes += buffer.length;
