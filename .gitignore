@@ -206,3 +206,8 @@ BackZurcher/contactcompany-update-log-*.json
 FrontZurcher/debug-*.js
 FrontZurcher/validate-*.js
 BackZurcher/query-fe-temp.js
+
+# Claves de cuentas de servicio de Google (respaldo a Drive) — nunca subir
+zurcher-backup-*.json
+clave-drive*.json
+*service-account*.json

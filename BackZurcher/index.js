@@ -14,6 +14,7 @@ const { startNoticeToOwnerCron } = require("./src/services/checkNoticeToOwnerRem
 const { startMaintenanceRenewalCron } = require("./src/services/maintenanceRenewals.js");
 const { startNotionSyncCron } = require("./src/services/notion/notionProspectsSync.js");
 const { startNotionWeeklyReportCron } = require("./src/services/notion/notionWeeklyReport.js");
+const { startNightlyBackupCron } = require("./src/services/backup/nightlyBackup.js");
 
 require("dotenv").config();
 
@@ -111,6 +112,7 @@ function startServer() {
     startMaintenanceRenewalCron(); // 🔁 Renovaciones de contratos de mantenimiento ATU (45 días antes)
     startNotionSyncCron(); // 🔗 Notion ↔ Leads en tiempo real + respaldo cada 12 h (solo si hay NOTION_TOKEN)
     startNotionWeeklyReportCron(); // 📋 Reporte de seguimientos a los owners, viernes 10:00 Orlando
+    startNightlyBackupCron(); // 💾 Respaldo en Google Drive 2:30 AM (base de datos + archivos nuevos)
   });
 }
 
