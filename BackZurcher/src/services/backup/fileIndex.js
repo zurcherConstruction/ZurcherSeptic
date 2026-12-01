@@ -82,9 +82,18 @@ function fileNameFor(url, date, label) {
  * general: carpeta dentro de General/ cuando no hay dirección (byMonth: separada por mes).
  * El orden importa: lo primero que encuentra una URL define su carpeta.
  */
+// Cuenta de Cloudinary (para armar la URL de archivos que en la base solo tienen el public_id)
+const CLOUD = () => String(process.env.CLOUDINARY_CLOUD_NAME || '').replace(/[^a-zA-Z0-9_-]/g, '');
+
 const SOURCES = [
-  { name: 'Budgets', sql: `SELECT b."propertyAddress" AS addr, b."createdAt" AS d, b."signedPdfPath", b."legacySignedPdfUrl", b."manualSignedPdfPath", b."paymentInvoice" FROM "Budgets" b`,
-    columns: { signedPdfPath: C.budget, legacySignedPdfUrl: C.budget, manualSignedPdfPath: C.budget, paymentInvoice: C.income }, general: 'Presupuestos sin dirección' },
+  // Contrato firmado (SignNow/DocuSign): en signedPdfPath queda una ruta local del servidor; el archivo
+  // real está en Cloudinary como raw con signedPdfPublicId → se arma la URL
+  { name: 'Budgets', sql: () => `SELECT b."propertyAddress" AS addr, b."createdAt" AS d,
+      CASE WHEN b."signedPdfPublicId" IS NOT NULL AND b."signedPdfPublicId" <> ''
+        THEN 'https://res.cloudinary.com/${CLOUD()}/raw/upload/' || b."signedPdfPublicId" END AS "signedFromPublicId",
+      b."signedPdfPath", b."legacySignedPdfUrl", b."manualSignedPdfPath", b."paymentInvoice" FROM "Budgets" b`,
+    columns: { signedFromPublicId: C.budget, signedPdfPath: C.budget, legacySignedPdfUrl: C.budget, manualSignedPdfPath: C.budget, paymentInvoice: C.income },
+    general: 'Presupuestos sin dirección' },
   { name: 'Permits', sql: `SELECT p."propertyAddress" AS addr, p."createdAt" AS d, p."permitPdfUrl", p."optionalDocsUrl", p."ppiGeneratedPath", p."ppiCloudinaryUrl", p."ppiSignedPdfUrl" FROM "Permits" p`,
     columns: { permitPdfUrl: C.permit, optionalDocsUrl: C.permit, ppiGeneratedPath: C.ppi, ppiCloudinaryUrl: C.ppi, ppiSignedPdfUrl: C.ppi }, general: 'Permisos sin dirección' },
   { name: 'Receipts:NOC', category: C.noc, general: 'NOC sin obra', byMonth: true, sql: `
@@ -165,7 +174,7 @@ async function buildFileIndex(sequelize, { log = () => {} } = {}) {
     covered.add(src.name.split(':')[0]);
     let rows;
     try {
-      rows = await sequelize.query(src.sql, { type: QueryTypes.SELECT });
+      rows = await sequelize.query(typeof src.sql === 'function' ? src.sql() : src.sql, { type: QueryTypes.SELECT });
     } catch (err) {
       log(`⚠️ ${src.name}: ${err.message.split('\n')[0]}`);
       continue;
