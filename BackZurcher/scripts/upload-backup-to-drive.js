@@ -81,7 +81,8 @@ function walk(dir, base = dir, out = []) {
           name,
           buffer,
           mimeType: MIME[path.extname(name).toLowerCase()] || 'application/octet-stream',
-          appProperties: sourceUrl && sourceUrl.length < 120 ? { sourceUrl } : undefined, // Drive limita cada propiedad a 124 bytes
+          // Drive limita cada propiedad a 124 bytes (nombre + valor); las URLs más largas quedan en _indice.csv
+          appProperties: sourceUrl && Buffer.byteLength(`sourceUrl${sourceUrl}`, 'utf8') <= 124 ? { sourceUrl } : undefined,
         });
         manifest[rel] = res.id;
         done++; bytes += buffer.length;
