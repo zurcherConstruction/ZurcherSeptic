@@ -10,6 +10,7 @@ import WorkGallery from './WorkGallery';
 import AboutTeam from './AboutTeam';
 import MaintenanceServices from './MaintenanceServices';
 import RepairServices from './RepairServices';
+import WellWaterSection from './WellWaterSection';
 import logo from '/logo.png';
 import compromisoImg from '../../assets/landing/6.jpeg';
 import dedicacionImg from '../../assets/landing/4.jpeg';
@@ -416,6 +417,9 @@ const LandingClients = () => {
         </div>
       </div>
     </div>
+
+    {/* WELL WATER FILTRATION & PUMP SYSTEMS */}
+    <WellWaterSection onQuoteClick={() => setShowFloatingModal(true)} />
 
     {/* INSTALLATION PROCESS SECTION - NEW video interactivo */}
     {/* <InstallationProcess /> */}
