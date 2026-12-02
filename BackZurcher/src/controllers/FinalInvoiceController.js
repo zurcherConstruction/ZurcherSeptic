@@ -1,4 +1,4 @@
-const { FinalInvoice, WorkExtraItem, Work, Budget, Permit, ChangeOrder, WorkNote, conn } = require('../data'); // Asegúrate que los modelos se exportan correctamente desde data/index.js
+const { FinalInvoice, WorkExtraItem, Work, Budget, Permit, ChangeOrder, WorkNote, Income, conn } = require('../data'); // Asegúrate que los modelos se exportan correctamente desde data/index.js
 const { Op } = require('sequelize');
 const { generateAndSaveFinalInvoicePDF } = require('../utils/pdfGenerators'); // Necesitarás crear esta función
 const fs = require('fs'); // <-- AÑADIR ESTA LÍNEA
@@ -57,11 +57,19 @@ const FinalInvoiceController = {
       }
 
       const originalBudgetTotal = parseFloat(work.budget.totalPrice);
+      // Pago inicial REALMENTE hecho (no el esperado del presupuesto):
+      //  1. el monto del comprobante de pago inicial cargado en el presupuesto
+      //  2. si no hay, los ingresos "Factura Pago Inicial Budget" registrados para esta obra
+      //  3. si no hay nada, $0 (el cliente no pagó la entrega inicial → se cobra el total en el invoice final)
       let actualInitialPaymentMade = 0;
       if (work.budget.paymentProofAmount !== null && !isNaN(parseFloat(work.budget.paymentProofAmount))) {
         actualInitialPaymentMade = parseFloat(work.budget.paymentProofAmount);
-      } else if (work.budget.initialPayment !== null && !isNaN(parseFloat(work.budget.initialPayment))) {
-        actualInitialPaymentMade = parseFloat(work.budget.initialPayment);
+      } else {
+        const initialIncomes = await Income.sum('amount', {
+          where: { workId: work.idWork, typeIncome: 'Factura Pago Inicial Budget' },
+          transaction,
+        });
+        actualInitialPaymentMade = parseFloat(initialIncomes) || 0;
       }
 
       let subtotalFromChangeOrders = 0;
