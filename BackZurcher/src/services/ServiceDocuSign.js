@@ -521,6 +521,18 @@ class DocuSignService {
 
       const pdfBase64 = pdfBytes.toString('base64');
 
+      // ¿El PDF tiene los textos donde va la firma? Los tiene el contrato que genera el sistema;
+      // un contrato subido a mano (ej. diseñado en Canva) puede no tenerlos.
+      let hasAnchors = true;
+      try {
+        const pdfParse = require('pdf-parse');
+        const { text } = await pdfParse(pdfBytes);
+        hasAnchors = /Client Signature:/.test(text);
+      } catch (_) { /* si no se puede leer, se intenta igual con los anchors */ }
+      if (!hasAnchors) {
+        console.warn('⚠️ El contrato no tiene el texto "Client Signature:" (¿subido a mano?): el cliente ubicará la firma en el documento');
+      }
+
       const document = docusign.Document.constructFromObject({
         documentBase64: pdfBase64,
         name: fileName,
@@ -536,13 +548,16 @@ class DocuSignService {
         clientUserId: normalizedEmail
       });
 
-      // Anchor: 'Client Signature:' (lado derecho del bloque de firma)
+      // Anchor: 'Client Signature:' (lado derecho del bloque de firma).
+      // anchorIgnoreIfNotPresent: si el PDF no tiene el texto, DocuSign no rechaza el envío (antes daba 400
+      // ANCHOR_TAB_STRING_NOT_FOUND); sin campos fijos, el cliente coloca la firma donde corresponda.
       const signHereTab = docusign.SignHere.constructFromObject({
         documentId: '1',
         anchorString: 'Client Signature:',
         anchorUnits: 'pixels',
         anchorXOffset: '110',
         anchorYOffset: '-5',
+        anchorIgnoreIfNotPresent: 'true',
         name: 'SignHere',
         optional: 'false',
         scaleValue: '1'
@@ -556,7 +571,7 @@ class DocuSignService {
         anchorXOffset: '100',
         anchorYOffset: '-3',
         name: 'DateSigned',
-        anchorIgnoreIfNotPresent: 'false'
+        anchorIgnoreIfNotPresent: 'true'
       });
 
       signer.tabs = docusign.Tabs.constructFromObject({
