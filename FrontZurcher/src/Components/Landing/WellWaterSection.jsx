@@ -1,9 +1,11 @@
 import React from 'react';
 import { FaTint, FaFilter, FaTractor, FaFileSignature, FaWhatsapp } from 'react-icons/fa';
-// Imagen optimizada (WebP) en 3 tamaños: el navegador baja solo el que necesita según la pantalla
+// Imagen optimizada (WebP) en 4 tamaños: el navegador baja solo el que necesita según la pantalla
+// (2560 = pantallas grandes / alta densidad). Original: src/assets/landing/wellImage.jpeg
 import wellWater800 from '../../assets/landing/well-water-filtration-800.webp';
 import wellWater1280 from '../../assets/landing/well-water-filtration-1280.webp';
 import wellWater1774 from '../../assets/landing/well-water-filtration-1774.webp';
+import wellWater2560 from '../../assets/landing/well-water-filtration-2560.webp';
 
 const WHATSAPP_NUMBER = '19546368200';
 const WHATSAPP_MESSAGE = "Hello, I'm interested in a well pump / water filtration system.";
@@ -28,13 +30,13 @@ const WellWaterSection = ({ onQuoteClick }) => (
     <div className="relative">
       <img
         src={wellWater1280}
-        srcSet={`${wellWater800} 800w, ${wellWater1280} 1280w, ${wellWater1774} 1774w`}
+        srcSet={`${wellWater800} 800w, ${wellWater1280} 1280w, ${wellWater1774} 1774w, ${wellWater2560} 2560w`}
         sizes="100vw"
         width={1774}
         height={887}
         loading="lazy"
         decoding="async"
-        alt="Zurcher Construction — Well water filtration and pump systems: well pump, pressure tank and filtration system installed at a Florida home"
+        alt="Zurcher Construction — Well water filtration and pump systems: wellhead, pressure tank and water filtration system installed on a Florida property"
         className="block w-full h-auto"
       />
       {/* Etiqueta sobre la imagen */}

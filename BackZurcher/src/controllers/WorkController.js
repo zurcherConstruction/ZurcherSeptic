@@ -3061,8 +3061,11 @@ const sendMaintenanceContractToClient = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('❌ Error enviando contrato de mantenimiento para firma:', error);
-    return res.status(500).json({ success: false, message: 'Error al enviar el contrato', details: error.message });
+    // Log corto: el motivo que da DocuSign/SignNow, sin headers (traen el token de acceso) ni el PDF en base64
+    const providerError = error.response?.data || error.response?.body;
+    const reason = providerError?.message || providerError?.errorCode || providerError?.error || error.message;
+    console.error('❌ Error enviando contrato de mantenimiento para firma:', error.response?.status || '', JSON.stringify(providerError || error.message).slice(0, 500));
+    return res.status(500).json({ success: false, message: 'Error al enviar el contrato', details: reason });
   }
 };
 
