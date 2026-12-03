@@ -74,9 +74,13 @@ const shouldPreserveAdvancedStatusOnInitialApproval = (status) => {
   return isStatusAtOrAfter(status, 'covered');
 };
 
+// Devuelve { error, warning }:
+//  - error: bloquea (la obra todavía no está instalada)
+//  - warning: NO bloquea. Antes la falta de materiales bloqueaba la aprobación y, como los materiales
+//    iniciales solo se podían cargar antes de "installed", la obra quedaba trabada sin salida.
 const validateInitialInspectionApprovalPreconditions = async (work) => {
   if (!isStatusAtOrAfter(work.status, 'installed')) {
-    return `No se puede aprobar inspección inicial cuando la obra está en "${work.status}". Debe estar en "installed" o posterior.`;
+    return { error: `No se puede aprobar inspección inicial cuando la obra está en "${work.status}". Debe estar en "installed" o posterior.` };
   }
 
   const materialsCount = await Expense.count({
@@ -87,10 +91,11 @@ const validateInitialInspectionApprovalPreconditions = async (work) => {
   });
 
   if (materialsCount === 0) {
-    return 'No se puede aprobar inspección inicial sin compra de materiales registrada (Materiales Iniciales/Materiales).';
+    console.warn(`⚠️ Inspección inicial aprobada sin materiales cargados: ${work.propertyAddress} (${work.idWork})`);
+    return { warning: 'La obra no tiene cargada la compra de materiales (Materiales Iniciales). Cargala desde Materiales para que quede en los costos de la obra.' };
   }
 
-  return null;
+  return {};
 };
 
 const sendInitialInspectionFeeReminderEmail = async (work, options = {}) => {
@@ -358,11 +363,13 @@ const registerQuickInspectionResult = async (req, res) => {
       });
     }
 
+    let approvalWarning = null;
     if (type === 'initial' && finalStatus === 'approved') {
-      const validationError = await validateInitialInspectionApprovalPreconditions(work);
-      if (validationError) {
-        return res.status(400).json({ error: true, message: validationError });
+      const check = await validateInitialInspectionApprovalPreconditions(work);
+      if (check.error) {
+        return res.status(400).json({ error: true, message: check.error });
       }
+      approvalWarning = check.warning || null;
     }
 
     // ✅ TRANSACCIÓN ATÓMICA: Inspection.create + work.save juntos
@@ -516,7 +523,8 @@ const registerQuickInspectionResult = async (req, res) => {
     return res.status(201).json({
       message: 'Resultado de inspección registrado rápidamente.',
       inspection,
-      workStatus: work.status
+      workStatus: work.status,
+      warning: approvalWarning,
     });
   } catch (error) {
     console.error('Error en registerQuickInspectionResult:', error);
@@ -1058,11 +1066,13 @@ const registerInspectionResult = async (req, res) => {
         return res.status(404).json({ error: true, message: 'Obra asociada a la inspección no encontrada.' });
     }
 
+    let approvalWarning = null;
     if (inspection.type === 'initial' && finalStatus === 'approved') {
-      const validationError = await validateInitialInspectionApprovalPreconditions(work);
-      if (validationError) {
-        return res.status(400).json({ error: true, message: validationError });
+      const check = await validateInitialInspectionApprovalPreconditions(work);
+      if (check.error) {
+        return res.status(400).json({ error: true, message: check.error });
       }
+      approvalWarning = check.warning || null;
     }
 
   
@@ -1226,7 +1236,8 @@ const registerInspectionResult = async (req, res) => {
     res.status(200).json({
       message: `Resultado de inspección (${finalStatus}) registrado.`,
       inspection,
-      workStatus: work.status
+      workStatus: work.status,
+      warning: approvalWarning,
     });
 
   } catch (error) {

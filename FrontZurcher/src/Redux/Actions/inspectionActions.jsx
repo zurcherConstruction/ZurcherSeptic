@@ -102,7 +102,9 @@ export const registerInspectionResult = (inspectionId, formData) => async (dispa
         'Content-Type': 'multipart/form-data',
       },
     });
-    dispatch(upsertInspectionSuccess(response.data)); // response.data = { message, inspection, workStatus }
+    dispatch(upsertInspectionSuccess(response.data)); // response.data = { message, inspection, workStatus, warning }
+    // Aviso que no bloquea (ej. aprobada sin materiales iniciales cargados)
+    if (response.data?.warning) toast.warn(response.data.warning, { autoClose: 10000 });
     return response.data;
   } catch (error) {
     const errorMessage = error.response?.data?.message || 'Error al registrar el resultado de la inspección.';
@@ -350,6 +352,8 @@ export const registerQuickInspectionResult = (workId, formData) => async (dispat
       dispatch(fetchWorkById(workId));
     }
     toast.success(response.data.message || 'Resultado de inspección registrado.');
+    // Aviso que no bloquea (ej. aprobada sin materiales iniciales cargados)
+    if (response.data?.warning) toast.warn(response.data.warning, { autoClose: 10000 });
     return response.data;
   } catch (error) {
     const errorMessage = error.response?.data?.message || 'Error al registrar el resultado rápido de la inspección.';

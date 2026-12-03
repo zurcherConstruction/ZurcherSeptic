@@ -38,6 +38,22 @@ import DynamicCategorySection from "./Budget/DynamicCategorySection";
 import { fetchBudgetItems } from '../Redux/Actions/budgetItemActions';
 import { PAYMENT_METHODS_GROUPED } from '../utils/paymentConstants';
 
+// Obras activas: se pueden cargar materiales (también tarde, ej. si ya está instalada y falta el comprobante
+// para aprobar la inspección inicial). Quedan afuera las cerradas.
+const ACTIVE_WORK_STATUSES = [
+  'pending', 'assigned', 'inProgress', 'installed', 'firstInspectionPending', 'approvedInspection',
+  'rejectedInspection', 'coverPending', 'covered', 'finalInspectionPending', 'finalApproved', 'finalRejected', 'invoiceFinal',
+];
+// Solo estas pasan a "En Progreso" al cargar los materiales iniciales (una obra más avanzada no retrocede)
+const STARTS_PROGRESS_STATUSES = ['pending', 'assigned'];
+const initialMaterialsStatusText = (status) => (
+  STARTS_PROGRESS_STATUSES.includes(status)
+    ? "Al subir el comprobante, la obra cambiará a estado 'En Progreso'"
+    : status === 'inProgress'
+      ? "Registro de comprobante para obra en progreso"
+      : `Carga tardía: la obra sigue en su estado actual (${status})`
+);
+
 const Materiales = () => {
   const dispatch = useDispatch();
   const defaultLayoutPluginInstance = defaultLayoutPlugin();
@@ -450,7 +466,7 @@ const formatDate = (isoDate) => {
       toast.error("⚠️ Por favor, selecciona un método de pago. Este campo es obligatorio.");
       return;
     }
-    if (!['pending', 'assigned', 'inProgress'].includes(work.status)) {
+    if (!ACTIVE_WORK_STATUSES.includes(work.status)) {
     toast.warn(`La obra con dirección ${work.propertyAddress} ya tiene estado '${work.status}' y no permite carga de materiales iniciales.`);
     setInitialReceiptFile(null);
     setInitialMaterialsAmount("");
@@ -501,8 +517,8 @@ const formatDate = (isoDate) => {
       toast.success('Comprobante de materiales iniciales subido y asociado al gasto.');
       console.log('Comprobante de materiales iniciales subido.');
 
-       // --- Paso 3: Actualizar el estado SOLO si no está ya en inProgress ---
-    if (work.status !== 'inProgress') {
+       // --- Paso 3: Pasar a "En Progreso" SOLO si estaba en pending/assigned (una obra más avanzada no retrocede) ---
+    if (STARTS_PROGRESS_STATUSES.includes(work.status)) {
       const workUpdateData = {
         status: 'inProgress',
         startDate: work.startDate || getLocalDateString(), 
@@ -510,7 +526,7 @@ const formatDate = (isoDate) => {
       await dispatch(updateWork(work.idWork, workUpdateData));
       toast.success(`Estado de la obra para "${work.propertyAddress}" actualizado a "En Progreso".`);
     } else {
-      toast.info('La obra ya estaba en progreso. Comprobante registrado exitosamente.');
+      toast.info(`Comprobante registrado. La obra sigue en su estado actual (${work.status}).`);
     }
 
 
@@ -575,7 +591,7 @@ const formatDate = (isoDate) => {
                 >
                   <option value="">Seleccione una dirección</option>
                   {works
-                    .filter((work) => work.status === "pending" || work.status === "assigned" || work.status === "inProgress")
+                    .filter((work) => ACTIVE_WORK_STATUSES.includes(work.status))
                     .map((work) => (
                       <option key={work.idWork} value={work.propertyAddress}>
                         {work.propertyAddress}
@@ -602,7 +618,7 @@ const formatDate = (isoDate) => {
                 </div>
 
                 {/* Botón para abrir modal de comprobante */}
-                {work && ['pending', 'assigned', 'inProgress'].includes(work.status) && selectedAddress && (
+                {work && ACTIVE_WORK_STATUSES.includes(work.status) && selectedAddress && (
                   <div className="flex items-end">
                     <button
                       onClick={() => setShowReceiptModal(true)}
@@ -929,7 +945,7 @@ const formatDate = (isoDate) => {
             </div>
 
             {/* Initial Materials Receipt Card */}
-            {work && ['pending', 'assigned', 'inProgress'].includes(work.status) && selectedAddress && (
+            {work && ACTIVE_WORK_STATUSES.includes(work.status) && selectedAddress && (
               <div className="bg-white rounded-xl shadow-lg p-6 border-l-4 border-l-blue-500">
                 <div className="flex items-center space-x-3 mb-4">
                   <div className="p-2 bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg">
@@ -951,10 +967,7 @@ const formatDate = (isoDate) => {
                         Obra: <span className="font-semibold">{work.propertyAddress}</span>
                       </p>
                       <p className="text-xs text-blue-600 mt-1">
-                        {work.status !== 'inProgress' 
-                          ? "Al subir el comprobante, la obra cambiará a estado 'En Progreso'"
-                          : "Registro de comprobante para obra en progreso"
-                        }
+                        {initialMaterialsStatusText(work.status)}
                       </p>
                     </div>
                   </div>
@@ -1066,7 +1079,7 @@ const formatDate = (isoDate) => {
               </div>
             )}
            {/* Mensaje si la obra ya no está pendiente o asignada */}
-           {work && !['pending', 'assigned', 'inProgress'].includes(work.status) && selectedAddress && (
+           {work && !ACTIVE_WORK_STATUSES.includes(work.status) && selectedAddress && (
              <div className="bg-white rounded-xl shadow-lg p-6 border-l-4 border-l-green-500">
                <div className="flex items-center space-x-3 mb-4">
                  <div className="p-2 bg-gradient-to-r from-green-500 to-green-600 rounded-lg">
@@ -1126,10 +1139,7 @@ const formatDate = (isoDate) => {
                       Obra: <span className="font-semibold">{work?.propertyAddress}</span>
                     </p>
                     <p className="text-xs text-blue-600 mt-1">
-                      {work?.status !== 'inProgress' 
-                        ? "Al subir el comprobante, la obra cambiará a estado 'En Progreso'"
-                        : "Registro de comprobante para obra en progreso"
-                      }
+                      {initialMaterialsStatusText(work?.status)}
                     </p>
                   </div>
                 </div>
