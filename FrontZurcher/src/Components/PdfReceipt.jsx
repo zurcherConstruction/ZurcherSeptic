@@ -363,9 +363,12 @@ const PdfReceipt = () => {
                 duration: 8000, // 8 segundos para mensaje importante
                 icon: '⚠️'
               });
+            } else if (errorPayload?.extractedData) {
+              // El PDF se leyó pero no tiene el formato esperado (otro condado / escaneado): se carga a mano
+              toast.warn("No se pudieron leer los datos del permit automáticamente. Completá los campos a mano; el PDF se adjunta igual.", { autoClose: 8000 });
             } else {
               // Error genérico
-              const errorMsg = action.error.message || "Error desconocido durante la extracción.";
+              const errorMsg = errorPayload?.message || action.error.message || "Error desconocido durante la extracción.";
               toast.error(`Error de Extracción: ${errorMsg}`);
             }
         }
