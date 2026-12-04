@@ -216,7 +216,8 @@ const createExpense = async (req, res) => {
       verified: verified || false,
       paymentStatus: 'unpaid',  // 🆕 Todos los gastos inician como no pagados
       relatedFixedExpenseId: fixedExpenseId || null,  // 💳 Vincular con FixedExpense para cascade al liquidar tarjeta
-      fleetAssetId: fleetAssetId || null  // 🚗 Vincular con FleetAsset si es Gasto Flota
+      fleetAssetId: fleetAssetId || null,  // 🚗 Vincular con FleetAsset si es Gasto Flota
+      isPumpOut: String(req.body.isPumpOut).toLowerCase() === 'true'  // 🚽 Gasto de la Desagotadora
     }, { transaction });
 
     console.log('✅ [EXPENSE] Gasto creado:', {
@@ -576,6 +577,10 @@ const updateExpense = async (req, res) => {
       verified: verified ?? expense.verified,
       fleetAssetId: nextFleetAssetId,
       relatedFixedExpenseId: nextRelatedFixedExpenseId,
+      // 🚽 Desagotadora (solo cambia si viene en el payload)
+      isPumpOut: Object.prototype.hasOwnProperty.call(req.body, 'isPumpOut')
+        ? String(req.body.isPumpOut).toLowerCase() === 'true'
+        : expense.isPumpOut,
     };
 
     // Actualizar el gasto

@@ -641,6 +641,14 @@ const markAsPaid = async (req, res) => {
       paymentMethod: finalPaymentMethod,
     });
 
+    // 🏦 Zelle y Cheque se depositan en Chase: el ingreso se registra en la cuenta real (Chase Bank),
+    // dejando anotado cómo pagó el cliente. El invoice conserva el método informado.
+    const DEPOSITED_TO_CHASE = ['Zelle', 'Cheque'];
+    const depositedToChase = DEPOSITED_TO_CHASE.includes(finalPaymentMethod);
+    const incomePaymentMethod = depositedToChase ? 'Chase Bank' : finalPaymentMethod;
+    const incomePaymentDetails = [depositedToChase ? `Cobrado por ${finalPaymentMethod}` : null, paymentDetails]
+      .filter(Boolean).join(' · ') || null;
+
     // Create Income record
     const now = new Date();
     const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -652,9 +660,10 @@ const markAsPaid = async (req, res) => {
       workId: invoice.workId || null,
       simpleWorkId: invoice.simpleWorkId || null,
       customInvoiceId: invoice.id,
+      isPumpOut: invoice.invoiceType === 'PMP', // 🚽 desagote → ingreso de la Desagotadora
       staffId: req.staff?.id || req.staff?.idStaff || null,
-      paymentMethod: finalPaymentMethod,
-      paymentDetails: paymentDetails || null,
+      paymentMethod: incomePaymentMethod,
+      paymentDetails: incomePaymentDetails,
       verified: false,
     });
 

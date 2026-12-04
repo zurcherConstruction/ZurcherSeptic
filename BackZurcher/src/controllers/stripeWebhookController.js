@@ -320,6 +320,7 @@ async function processCustomInvoicePayment(customInvoiceId, amountPaid, session)
       workId: invoice.workId || null,
       simpleWorkId: invoice.simpleWorkId || null,
       customInvoiceId: invoice.id,
+      isPumpOut: invoice.invoiceType === 'PMP', // 🚽 desagote → ingreso de la Desagotadora
       staffId: null,
       paymentMethod: 'Stripe',
       stripePaymentIntentId: session.payment_intent,

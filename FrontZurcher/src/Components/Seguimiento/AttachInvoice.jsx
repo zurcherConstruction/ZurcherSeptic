@@ -183,6 +183,7 @@ const AttachReceipt = () => {
   const [amountPaid, setAmountPaid] = useState(''); // Nuevo estado para el monto pagado
   const [finalInvoiceDetails, setFinalInvoiceDetails] = useState(null);
   const [isGeneralTransaction, setIsGeneralTransaction] = useState(false); // Nuevo estado para marcar si es transacción general
+  const [isPumpOut, setIsPumpOut] = useState(false); // 🚽 movimiento de la Desagotadora (saldo con el empleado)
   const [paymentMethod, setPaymentMethod] = useState(''); // 🆕 Método de pago
   const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA')); // 🆕 Fecha de pago (por defecto hoy)
   const [paymentDetails, setPaymentDetails] = useState(''); // 🆕 Detalles adicionales del pago
@@ -939,6 +940,8 @@ const AttachReceipt = () => {
             ...(selectedSimpleWork ? { simpleWorkId: selectedSimpleWork } : {}),
             // 🚗 Vincular activo de flota si es Gasto Flota
             ...(type === 'Gasto Flota' && selectedFleetAsset ? { fleetAssetId: selectedFleetAsset } : {}),
+            // 🚽 Gasto de la Desagotadora
+            ...(isPumpOut && (isIncome ? type === "Comprobante Ingreso" : type !== "Gasto Fijo") ? { isPumpOut: true } : {}),
           };
 
           console.log('💰 Datos a enviar (Income/Expense):', incomeExpenseData);
@@ -995,6 +998,7 @@ const AttachReceipt = () => {
       setFinalPaymentAmount("");
       setFinalInvoiceDetails(null);
       setIsGeneralTransaction(false);
+      setIsPumpOut(false);
       setPaymentMethod(""); // 🆕 Limpiar método de pago
       setPaymentDate(new Date().toLocaleDateString('en-CA')); // 🆕 Resetear fecha de pago a hoy
       setPaymentDetails(""); // 🆕 Limpiar detalles del pago
@@ -1266,6 +1270,31 @@ const AttachReceipt = () => {
                 </p>
               </div>
             )}
+
+            {/* 🚽 Desagotadora: mueve el saldo con el empleado de la desagotadora */}
+            {(type === 'Comprobante Ingreso' || (type && expenseTypes.includes(type) && !incomeTypes.includes(type) && type !== 'Gasto Fijo')) && (() => {
+              const pumpOutCopy = type === 'Comprobante Ingreso'
+                ? { title: '🚽 Pago del empleado de la Desagotadora', text: 'El empleado le paga a la empresa: se descuenta de lo que debe.' }
+                : type === 'Comisión Vendedor'
+                  ? { title: '🚽 Comisión a favor del empleado de la Desagotadora', text: 'Se le acredita en la liquidación (se descuenta de lo que debe). Si solo se descuenta en la liquidación y no se le paga aparte, no hace falta cargarla: el saldo de la liquidación ya la incluye.' }
+                  : { title: '🚽 Es de la Desagotadora (a cargo del empleado)', text: 'Lo paga la empresa por cuenta del empleado: pagos al empleado, vaciados u otros gastos que se le descuentan.' };
+              return (
+                <label className={`flex items-start gap-3 rounded-lg border p-4 cursor-pointer transition-colors ${
+                  isPumpOut ? 'border-cyan-500 bg-cyan-50' : 'border-gray-200 bg-white hover:bg-gray-50'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={isPumpOut}
+                    onChange={(e) => setIsPumpOut(e.target.checked)}
+                    className="mt-0.5 w-5 h-5 text-cyan-600 border-gray-300 rounded focus:ring-2 focus:ring-cyan-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-gray-800">{pumpOutCopy.title}</span>
+                    <span className="block text-xs text-gray-500 mt-0.5">{pumpOutCopy.text}</span>
+                  </span>
+                </label>
+              );
+            })()}
 
             {/* 🆕 SELECTOR DE GASTO FIJO */}
             {type === 'Gasto Fijo' && (

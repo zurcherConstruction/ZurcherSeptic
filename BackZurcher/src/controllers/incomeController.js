@@ -200,7 +200,8 @@ const createIncome = async (req, res) => {
       paymentMethod, 
       paymentDetails,
       verified: verified || false,
-      simpleWorkId: simpleWorkId || null 
+      simpleWorkId: simpleWorkId || null,
+      isPumpOut: String(req.body.isPumpOut).toLowerCase() === 'true' // 🚽 pago del empleado de la Desagotadora
     }, { transaction });
 
     console.log('✅ [INCOME] Ingreso creado:', {

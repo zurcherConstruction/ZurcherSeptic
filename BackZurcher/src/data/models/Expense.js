@@ -106,6 +106,13 @@ module.exports = (sequelize) => {
       allowNull: true,
       comment: 'Referencia al vehículo o maquinaria (typeExpense = Gasto Flota)'
     },
+    // 🚽 Gasto de la Desagotadora (para calcular su ganancia mensual)
+    isPumpOut: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      comment: 'true = gasto de la Desagotadora'
+    },
     // 🆕 Proveedor/Vendor
     vendor: {
       type: DataTypes.STRING,

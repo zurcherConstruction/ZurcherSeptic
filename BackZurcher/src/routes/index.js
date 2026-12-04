@@ -160,5 +160,6 @@ router.use('/notification-routing', notificationRoutingRoutes); // 🆕 Routing 
 router.use('/sales-indicators', salesIndicatorsRoutes); // 🆕 Indicadores mensuales de ventas/instalados/backlog
 router.use('/custom-invoices', customInvoiceRoutes); // 🆕 Facturas personalizadas (INV, QUO, PRO, CRN, REC)
 router.use('/quote-requests', quoteRequestRoutes); // 🆕 Solicitudes de cotización de campo (WorkTrackerApp)
+router.use('/pump-out', require('./pumpOutRoutes')); // 🚽 Desagotadora: ganancia mensual (ingresos, efectivo, gastos)
 
 module.exports = router;
