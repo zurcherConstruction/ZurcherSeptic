@@ -40,6 +40,11 @@ const NewsletterDashboard = () => {
   // Estados de paginación
   const [page, setPage] = useState(1);
   const [pageSize] = useState(20); // 20 suscriptores por página
+  // 🔍 Búsqueda por email / nombre y filtro por estado
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const subscriberQuery = (p = page) => ({ page: p, limit: pageSize, ...(search ? { search } : {}), ...(statusFilter ? { status: statusFilter } : {}) });
   
   // Modales
   const [showSubscriberModal, setShowSubscriberModal] = useState(false);
@@ -84,7 +89,7 @@ const NewsletterDashboard = () => {
       try {
         setLoading(true);
         await Promise.all([
-          dispatch(getAllSubscribers({ page, limit: pageSize })),
+          dispatch(getAllSubscribers(subscriberQuery())),
           dispatch(getAllNewsletters())
         ]);
         setDataLoaded(true);
@@ -96,7 +101,16 @@ const NewsletterDashboard = () => {
     };
     
     loadData();
-  }, [page, dispatch]);
+  }, [page, search, statusFilter, dispatch]);
+
+  // Esperar a que deje de escribir (400 ms) antes de buscar, y volver a la página 1
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const value = searchInput.trim();
+      if (value !== search) { setPage(1); setSearch(value); }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [searchInput]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stats = [
     {
@@ -120,7 +134,7 @@ const NewsletterDashboard = () => {
       setShowSubscriberModal(false);
       setSubscriberForm({ email: '', firstName: '', lastName: '', phone: '' });
       setPage(1); // Volver a la primera página para ver el nuevo suscriptor
-      await dispatch(getAllSubscribers({ page: 1, limit: pageSize }));
+      await dispatch(getAllSubscribers(subscriberQuery(1)));
       alert('Suscriptor creado exitosamente');
     } catch (error) {
       alert('Error al crear suscriptor: ' + (error.response?.data?.message || error.message));
@@ -135,7 +149,7 @@ const NewsletterDashboard = () => {
         console.log('🗑️ Eliminando suscriptor ID:', id);
         await dispatch(deleteSubscriber(id));
         console.log('✅ Suscriptor eliminado, recargando lista...');
-        await dispatch(getAllSubscribers({ page, limit: pageSize }));
+        await dispatch(getAllSubscribers(subscriberQuery()));
         console.log('✅ Lista actualizada');
       } catch (error) {
         console.error('❌ Error al eliminar suscriptor:', error);
@@ -150,7 +164,7 @@ const NewsletterDashboard = () => {
         console.log('📧 Desuscribiendo ID:', id);
         await dispatch(unsubscribeSubscriber(id));
         console.log('✅ Usuario desuscrito, recargando lista...');
-        await dispatch(getAllSubscribers({ page, limit: pageSize }));
+        await dispatch(getAllSubscribers(subscriberQuery()));
         console.log('✅ Lista actualizada');
       } catch (error) {
         console.error('❌ Error al desuscribir:', error);
@@ -484,6 +498,38 @@ const NewsletterDashboard = () => {
                         <FaPlus /> Agregar Suscriptor
                       </button>
                     </div>
+                    {/* 🔍 Buscador por email / nombre + filtro por estado */}
+                    <div className="flex flex-col sm:flex-row gap-3 mb-4">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          value={searchInput}
+                          onChange={(e) => setSearchInput(e.target.value)}
+                          placeholder="Buscar por email o nombre…"
+                          className="w-full border border-gray-300 rounded-lg pl-3 pr-9 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        {searchInput && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchInput('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-lg leading-none"
+                            title="Limpiar búsqueda"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
+                        className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">Todos los estados</option>
+                        <option value="active">Activos</option>
+                        <option value="unsubscribed">Desuscriptos</option>
+                        <option value="bounced">Rebotados</option>
+                      </select>
+                    </div>
                     <div className="overflow-x-auto">
                       <table className="min-w-full">
                         <thead>
@@ -496,6 +542,13 @@ const NewsletterDashboard = () => {
                           </tr>
                         </thead>
                         <tbody>
+                          {(subscribers.data || []).length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-sm text-gray-500">
+                                {search || statusFilter ? 'No se encontraron suscriptores con ese filtro.' : 'No hay suscriptores.'}
+                              </td>
+                            </tr>
+                          )}
                           {(subscribers.data || []).map((sub) => (
                             <tr key={sub.id} className="border-b hover:bg-gray-50">
                               <td className="px-4 py-3 text-sm">{sub.email}</td>
@@ -504,9 +557,12 @@ const NewsletterDashboard = () => {
                               </td>
                               <td className="px-4 py-3 text-sm">
                                 <span className={`px-2 py-1 rounded text-xs ${
-                                  sub.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                  sub.status === 'active' ? 'bg-green-100 text-green-800'
+                                    : sub.status === 'unsubscribed' ? 'bg-yellow-100 text-yellow-800'
+                                    : sub.status === 'bounced' ? 'bg-red-100 text-red-800'
+                                    : 'bg-gray-100 text-gray-800'
                                 }`}>
-                                  {sub.status}
+                                  {{ active: 'Activo', unsubscribed: 'Desuscripto', bounced: 'Rebotado' }[sub.status] || sub.status}
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-sm">
@@ -518,13 +574,15 @@ const NewsletterDashboard = () => {
                               </td>
                               <td className="px-4 py-3 text-sm">
                                 <div className="flex gap-2">
-                                  <button
-                                    onClick={() => handleUnsubscribeSubscriber(sub.id)}
-                                    className="text-yellow-600 hover:text-yellow-800"
-                                    title="Desuscribir (no se volverá a suscribir automáticamente)"
-                                  >
-                                    <FaBan />
-                                  </button>
+                                  {sub.status === 'active' && (
+                                    <button
+                                      onClick={() => handleUnsubscribeSubscriber(sub.id)}
+                                      className="flex items-center gap-1 text-yellow-700 hover:text-yellow-900 bg-yellow-50 hover:bg-yellow-100 border border-yellow-200 px-2 py-1 rounded text-xs"
+                                      title="Desuscribir (no se volverá a suscribir automáticamente)"
+                                    >
+                                      <FaBan /> Desuscribir
+                                    </button>
+                                  )}
                                   <button
                                     onClick={() => handleDeleteSubscriber(sub.id)}
                                     className="text-red-600 hover:text-red-800"

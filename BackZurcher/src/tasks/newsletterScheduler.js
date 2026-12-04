@@ -149,11 +149,14 @@ const processNewsletterSending = async (newsletter) => {
 
   // Obtener destinatarios según filtros en metadata
   const filters = newsletter.metadata?.recipientFilters || {};
-  let whereClause = {};
+  // 🚫 Siempre solo activos: nunca enviar a desuscriptos ni rebotados, sea cual sea el filtro
+  let whereClause = { status: 'active' };
 
-  if (filters.filter === 'active') {
-    whereClause.status = 'active';
-  } else if (filters.filter === 'tags' && filters.tags && filters.tags.length > 0) {
+  // 📇 Antes de enviar, sumar a la lista los contactos nuevos del sistema
+  await require('../services/contactLists').syncSystemContactsToNewsletter()
+    .catch(err => console.error('⚠️ [Newsletter] No se pudo sincronizar contactos:', err.message));
+
+  if (filters.filter === 'tags' && filters.tags && filters.tags.length > 0) {
     whereClause.tags = {
       [Op.overlap]: filters.tags
     };

@@ -75,7 +75,7 @@
 //     doc.font(FONT_FAMILY_MONO).fontSize(12).fillColor(COLOR_TEXT_MEDIUM);
 //     doc.text("SEPTIC TANK DIVISION - CFC1433240", companyInfoX, doc.y, { width: companyInfoWidth });
 //     doc.text("zurcherseptic@gmail.com", companyInfoX, doc.y, { width: companyInfoWidth });
-//     doc.text("+1 (407) 419-4495", companyInfoX, doc.y, { width: companyInfoWidth });
+//     doc.text("+1 (954) 636-8200", companyInfoX, doc.y, { width: companyInfoWidth });
 //     const finalYLeftTop = doc.y;
 
 //     let currentYRight = headerStartY + 5;
@@ -190,7 +190,7 @@
 //     doc.font(FONT_FAMILY_REGULAR).fontSize(10).fillColor(COLOR_TEXT_MEDIUM);
 //     doc.text("SEPTIC TANK DIVISION - CFC1433240", NEW_PAGE_MARGIN, doc.y, { width: leftBlockWidth_Terms });
 //     doc.text("zurcherseptic@gmail.com", NEW_PAGE_MARGIN, doc.y, { width: leftBlockWidth_Terms });
-//     doc.text("+1 (407) 419-4495", NEW_PAGE_MARGIN, doc.y, { width: leftBlockWidth_Terms });
+//     doc.text("+1 (954) 636-8200", NEW_PAGE_MARGIN, doc.y, { width: leftBlockWidth_Terms });
 //     const finalYLeft_Terms = doc.y;
 
 //     // ✅ INFORMACIÓN DEL CLIENTE (derecha) - POSICIÓN ACTUAL CORRECTA
@@ -1027,7 +1027,7 @@
 //       doc.font('Helvetica').fontSize(9);
 //       doc.text("Septic Tank Division - CFC1433240", companyInfoX, doc.y);
 //       doc.text("zurcherseptic@gmail.com", companyInfoX, doc.y);
-//       doc.text("+1 (407) 419-4495", companyInfoX, doc.y);
+//       doc.text("+1 (954) 636-8200", companyInfoX, doc.y);
 //       doc.fontSize(12).font('Helvetica-Bold').text(`Final Invoice #: ${id}`, headerRightX, headerStartY + 5, { width: 150, align: 'right' });
 //       doc.font('Helvetica').fontSize(10);
 //       doc.text(`Date: ${formattedInvoiceDate}`, headerRightX, doc.y, { width: 150, align: 'right' });
@@ -1332,7 +1332,7 @@
 //         name: "ZURCHER CONSTRUCTION LLC.",
 //         addressLine1: "9837 Clear Cloud Aly",
 //         cityStateZip: "Winter Garden 34787",
-//         phone: "+1 (407) 419-4495",
+//         phone: "+1 (954) 636-8200",
 //         email: "zurcherseptic@gmail.com", // O el email que uses para contacto
 //         logoPath: path.join(__dirname, '../assets/logo.png') // Ruta al logo de la empresa
 //       };

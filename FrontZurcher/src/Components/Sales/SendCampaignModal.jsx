@@ -866,10 +866,13 @@ const SendCampaignModal = ({ onClose, onSent }) => {
                     <div className="bg-gray-100 px-6 py-6 text-center text-xs text-gray-600 border-t">
                       <p className="font-semibold text-sm mb-2">Zurcher Septic</p>
                       <p>Septic System Installation & Maintenance</p>
-                      <p className="mt-2">📧 admin@zurcherseptic.com | 📞 Contact Us</p>
+                      <p className="mt-2">📧 admin@zurcherseptic.com | 📞 +1 (954) 636-8200</p>
                       <div className="h-px bg-gradient-to-r from-transparent via-gray-300 to-transparent my-3 max-w-xs mx-auto"></div>
                       <p className="text-gray-400 text-xs">
                         You're receiving this email because you're a valued customer.
+                      </p>
+                      <p className="text-gray-400 text-xs mt-1">
+                        Don't want to receive these emails? <span className="underline text-[#1a3a5c]">Unsubscribe</span>
                       </p>
                     </div>
                   </div>

@@ -37,8 +37,8 @@ export const generatePDF = (budget) => {
     doc.text("Zurcher Construction", 50, 20);
     doc.setFont("helvetica", "normal");
     doc.text("Septic Tank Division - CFC1433240", 50, 25);
-    doc.text("zurcherseptic@gmail.com", 50, 30);
-    doc.text("+1 (407) 419-4495", 50, 35);
+    doc.text("admin@zurcherseptic.com", 50, 30);
+    doc.text("+1 (954) 636-8200", 50, 35);
 
     // Información del presupuesto
     doc.setFontSize(10);

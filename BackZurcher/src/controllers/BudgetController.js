@@ -195,7 +195,7 @@ function buildInitialPaymentReceiptEmail({
           <div style="padding:20px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;text-align:center;line-height:1.6;">
             <div style="font-weight:700;color:#0f172a;">Zurcher Septic</div>
             <div>Septic Tank Division - ${safeCompanyLicense}</div>
-            <div><a href="mailto:${safeCompanyEmail}" style="color:#1d4ed8;text-decoration:none;">${safeCompanyEmail}</a> | <a href="tel:+14074194495" style="color:#1d4ed8;text-decoration:none;">${safeCompanyPhone}</a></div>
+            <div><a href="mailto:${safeCompanyEmail}" style="color:#1d4ed8;text-decoration:none;">${safeCompanyEmail}</a> | <a href="tel:+19546368200" style="color:#1d4ed8;text-decoration:none;">${safeCompanyPhone}</a></div>
           </div>
         </div>
       </div>
@@ -919,7 +919,7 @@ if (leadSource === 'sales_rep' && createdByStaffId) {
             <div style="color: #6c757d; font-size: 14px;">
               <strong style="color: #1a365d;">Zurcher Septic</strong><br>
               SEPTIC TANK DIVISION - CFC1433240<br>
-              📧 Contact: [admin@zurcherseptic.com] | 📞 [+1 (407) 419-4495]<br>
+              📧 Contact: [admin@zurcherseptic.com] | 📞 [+1 (954) 636-8200]<br>
               🌐 Professional Septic Installation & Maintenance
             </div>
           </div>
@@ -2994,7 +2994,7 @@ async optionalDocs(req, res) {
                 <div style="color: #6c757d; font-size: 14px;">
                   <strong style="color: #1a365d;">Zurcher Septic</strong><br>
                   SEPTIC TANK DIVISION - CFC1433240<br>
-                  📧 Contact: [admin@zurcherseptic.com] | 📞 [+1 (407) 419-4495]<br>
+                  📧 Contact: [admin@zurcherseptic.com] | 📞 [+1 (954) 636-8200]<br>
                   🌐 Professional Septic Installation & Maintenance
                 </div>
               </div>
@@ -3705,7 +3705,7 @@ async optionalDocs(req, res) {
           amount: amountForReceipt,
           paymentDate: new Date(),
           companyEmail: 'admin@zurcherseptic.com',
-          companyPhone: '+1 (407) 419-4495',
+          companyPhone: '+1 (954) 636-8200',
           companyLicense: 'CFC1433240',
           logoUrl: COMPANY_LOGO_URL
         });
@@ -5227,7 +5227,7 @@ async optionalDocs(req, res) {
             <div class="footer">
               <p><strong>Zurcher Septic</strong></p>
               <p><strong>Professional Septic Installation & Maintenance | License CFC1433240</p>
-              <p>📧 admin@zurcherseptic.com | 📞 +1 (407) 419-4495</p>
+              <p>📧 admin@zurcherseptic.com | 📞 +1 (954) 636-8200</p>
               <p style="margin-top: 10px; font-size: 12px;">For any questions, please contact us by replying to this email.</p>
             </div>
           </div>
@@ -6101,7 +6101,7 @@ async optionalDocs(req, res) {
               <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 8px;">
                 <h3 style="color: #1e3a8a; margin-top: 0;">Contact Us</h3>
                 <p style="margin: 5px 0;">📧 Email: <a href="mailto:admin@zurcherseptic.com">admin@zurcherseptic.com</a></p>
-                <p style="margin: 5px 0;">📞 Phone: <a href="tel:+14074194495">+1 (407) 419-4495</a></p>
+                <p style="margin: 5px 0;">📞 Phone: <a href="tel:+19546368200">+1 (954) 636-8200</a></p>
               </div>
               
               <p style="font-size: 14px; color: #666; margin-top: 30px;">

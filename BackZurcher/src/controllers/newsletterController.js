@@ -6,6 +6,7 @@ const {
   Staff 
 } = require('../data');
 const { Op } = require('sequelize');
+const { syncSystemContactsToNewsletter } = require('../services/contactLists');
 const nodemailer = require('nodemailer');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../utils/cloudinaryUploader');
 const { cloudinary } = require('../utils/cloudinaryConfig');
@@ -15,6 +16,10 @@ const { cloudinary } = require('../utils/cloudinaryConfig');
 // Obtener todos los suscriptores
 const getAllSubscribers = async (req, res) => {
   try {
+    // 📇 Mantener la lista igual a la de Email Marketing: suma los contactos nuevos del sistema
+    // (como mucho una vez cada 10 minutos; nunca re-suscribe a los dados de baja)
+    await syncSystemContactsToNewsletter().catch(err => console.error('⚠️ [Newsletter] Sync de contactos:', err.message));
+
     const { status, search, page = 1, limit = 50 } = req.query;
     
     const where = {};
@@ -290,7 +295,7 @@ const publicUnsubscribe = async (req, res) => {
           <div class="container">
             <img src="https://res.cloudinary.com/dt4ah1jmy/image/upload/v1751206826/logo_zlxdhw.png" alt="Zurcher Septic Logo" class="logo" />
             <h1>✓ Already Unsubscribed</h1>
-            <p>You are already unsubscribed from our newsletter. You will not receive any more emails from us.</p>
+            <p>You are already unsubscribed. You will not receive any more marketing emails or newsletters from Zurcher Septic.</p>
             <p>If you change your mind, you can always resubscribe on our website.</p>
             <a href="https://zurcherseptic.com" class="home-btn">Go to Homepage</a>
           </div>
@@ -327,7 +332,7 @@ const publicUnsubscribe = async (req, res) => {
           <img src="https://res.cloudinary.com/dt4ah1jmy/image/upload/v1751206826/logo_zlxdhw.png" alt="Zurcher Septic Logo" class="logo" />
           <div class="checkmark">✓</div>
           <h1>Successfully Unsubscribed</h1>
-          <p>You have been successfully unsubscribed from our newsletter.</p>
+          <p>You have been successfully unsubscribed. You will no longer receive marketing emails or newsletters from Zurcher Septic.</p>
           <p>We're sorry to see you go! You will no longer receive emails from Zurcher Septic.</p>
           <p>If you change your mind in the future, you can always resubscribe through our website.</p>
           <a href="https://zurcherseptic.com" class="home-btn">Go to Homepage</a>
@@ -736,6 +741,8 @@ const createNewsletter = async (req, res) => {
       // Ejecutar el envío en background para no bloquear la respuesta
       setImmediate(async () => {
         try {
+          // 📇 Sumar a la lista los contactos nuevos del sistema antes de enviar
+          await syncSystemContactsToNewsletter().catch(err => console.error('⚠️ [Newsletter] Sync de contactos:', err.message));
           // Primero crear los recipients
           const subscribers = await NewsletterSubscriber.findAll({
             where: { status: 'active' }
@@ -856,6 +863,9 @@ const sendNewsletter = async (req, res) => {
         message: 'Este newsletter ya fue enviado'
       });
     }
+
+    // 📇 Sumar a la lista los contactos nuevos del sistema antes de enviar
+    await syncSystemContactsToNewsletter().catch(err => console.error('⚠️ [Newsletter] Sync de contactos:', err.message));
 
     // Obtener suscriptores
     let subscribers;
@@ -1015,6 +1025,9 @@ const resendNewsletter = async (req, res) => {
       where: { newsletterId: newsletter.id }
     });
     console.log(`🗑️ [Newsletter] Recipients anteriores eliminados`);
+
+    // 📇 Sumar a la lista los contactos nuevos del sistema antes de enviar
+    await syncSystemContactsToNewsletter().catch(err => console.error('⚠️ [Newsletter] Sync de contactos:', err.message));
 
     // Obtener todos los suscriptores activos
     const subscribers = await NewsletterSubscriber.findAll({
