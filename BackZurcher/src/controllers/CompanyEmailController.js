@@ -1,4 +1,4 @@
-const { MarketingCampaign } = require('../data');
+const { Staff, MarketingCampaign } = require('../data');
 const { getMarketingRecipients, getSuppressedEmails, getSubscriberIdsByEmail, syncSystemContactsToNewsletter, normalizeEmail } = require('../services/contactLists');
 const { Op } = require('sequelize');
 const nodemailer = require('nodemailer');
