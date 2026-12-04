@@ -2141,6 +2141,14 @@ const paySupplierInvoice = async (req, res) => {
       }
     }
 
+    // 🚽 Invoice de la Desagotadora: sus gastos (creados o vinculados) quedan como gasto de Desagotadora
+    if (String(req.body.isPumpOut).toLowerCase() === 'true') {
+      const pumpOutExpenseIds = [...createdExpenses, ...linkedExpenses].map(e => e.idExpense).filter(Boolean);
+      if (pumpOutExpenseIds.length) {
+        await Expense.update({ isPumpOut: true }, { where: { idExpense: pumpOutExpenseIds }, transaction });
+      }
+    }
+
     // 6. Commit transaction
     await transaction.commit();
 

@@ -128,6 +128,7 @@ const BarraLateral = () => {
         { name: "Initial Pay", path: "/initialPay", icon: FaMoneyBillWave },
         { name: "Upload Vouchers", path: "/attachInvoice", icon: FaReceipt },
         { name: "Custom Invoices", path: "/custom-invoices", icon: FaFileInvoiceDollar },
+        { name: "Desagotadora", path: "/pump-out-profit", icon: FaTruck }, // 🚽 ganancia mensual
         { name: "Supplier Invoices", path: "/supplier-invoices", icon: FaFileInvoice },
         { name: "Bank Accounts", path: "/bank-accounts", icon: FaUniversity }, // 🏦 NUEVO
         { name: "Balance", path: "/balance", icon: FaChartBar },
@@ -374,6 +375,7 @@ const BarraLateral = () => {
           items: [
             { name: "Upload Vouchers", path: "/attachInvoice", icon: FaReceipt },
             { name: "Custom Invoices", path: "/custom-invoices", icon: FaFileInvoiceDollar },
+            { name: "Desagotadora", path: "/pump-out-profit", icon: FaTruck }, // 🚽 ganancia mensual
             { name: "Supplier Invoices", path: "/supplier-invoices", icon: FaFileInvoice },
             { name: "Bank Accounts", path: "/bank-accounts", icon: FaUniversity }, // 🏦 FINANCE
             { name: "Income & Expenses", path: "/summary", icon: FaFileInvoiceDollar },

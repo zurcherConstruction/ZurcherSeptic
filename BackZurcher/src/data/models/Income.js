@@ -49,6 +49,13 @@ module.exports = (sequelize) => {
       allowNull: true,
       comment: 'Vincula el ingreso con un SimpleWork (trabajos varios/cotizaciones)'
     },
+    // 🚽 Ingreso de la Desagotadora (invoices de desagote PMP) — para su ganancia mensual
+    isPumpOut: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+      comment: 'true = ingreso de la Desagotadora'
+    },
     // Custom Invoice ID - Para vincular ingresos con Custom Invoices
     customInvoiceId: {
       type: DataTypes.UUID,

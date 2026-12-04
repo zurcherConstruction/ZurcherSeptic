@@ -16,6 +16,7 @@ const PayInvoiceModal = ({ invoice, onClose, onSuccess }) => {
 
   // 🚗 Para marcar el Gasto General como Gasto de Flota (vehículo/máquina)
   const [isFleetExpense, setIsFleetExpense] = useState(false);
+  const [isPumpOut, setIsPumpOut] = useState(false); // 🚽 gasto de la Desagotadora
   const [fleetAssetId, setFleetAssetId] = useState('');
   const [fleetAssets, setFleetAssets] = useState([]);
   const [fleetAssetsLoading, setFleetAssetsLoading] = useState(false);
@@ -393,6 +394,9 @@ const PayInvoiceModal = ({ invoice, onClose, onSuccess }) => {
       formData.append('paymentMethod', paymentMethod);
       formData.append('paymentDate', paymentDate);
       formData.append('paymentDetails', paymentDetails);
+      if (isPumpOut && paymentType !== 'create_fixed_once') {
+        formData.append('isPumpOut', 'true'); // 🚽 gasto de la Desagotadora
+      }
 
       // 🆕 Agregar receipt si existe
       if (receiptFile) {
@@ -1175,6 +1179,26 @@ const PayInvoiceModal = ({ invoice, onClose, onSuccess }) => {
                     )}
                   </div>
                 </div>
+              )}
+
+              {/* 🚽 Desagotadora: el gasto cuenta para la ganancia de la Desagotadora */}
+              {paymentType !== 'create_fixed_once' && (
+                <label className={`flex items-start gap-3 rounded-lg border p-4 cursor-pointer transition-colors ${
+                  isPumpOut ? 'border-cyan-500 bg-cyan-50' : 'border-gray-200 bg-white hover:bg-gray-50'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={isPumpOut}
+                    onChange={(e) => setIsPumpOut(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-cyan-600 border-gray-300 rounded focus:ring-cyan-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-gray-800">🚽 Es un gasto de la Desagotadora</span>
+                    <span className="block text-xs text-gray-600 mt-0.5">
+                      Lo paga la empresa pero corre por cuenta del empleado: se descuenta de su parte (vaciados / disposal, etc.).
+                    </span>
+                  </span>
+                </label>
               )}
 
               {/* OPCIÓN 5: Gasto Fijo Único */}
