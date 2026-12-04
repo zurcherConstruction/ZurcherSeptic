@@ -3139,8 +3139,8 @@ async optionalDocs(req, res) {
           }
         } catch (signatureServiceError) {
           console.error(`❌ ERROR enviando a ${USE_DOCUSIGN ? 'DocuSign' : 'SignNow'}:`, signatureServiceError);
-          console.error('   - Mensaje:', signNowError.message);
-          console.error('   - Stack:', signNowError.stack);
+          console.error('   - Mensaje:', signatureServiceError.message);
+          console.error('   - Stack:', signatureServiceError.stack);
 
           console.log('⚠️ Continuando sin envío a SignNow debido a error');
           console.log('📧 El email fue enviado exitosamente, pero SignNow falló');
