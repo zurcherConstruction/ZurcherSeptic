@@ -780,10 +780,10 @@ if (leadSource === 'sales_rep' && createdByStaffId) {
         console.log(`ℹ️  Usando ruta de PDF local existente: ${localPdfPath}`);
       }
 
-      // Verificar que el archivo PDF existe físicamente, si no, generarlo
-      if (!fs.existsSync(localPdfPath)) {
-        console.warn(`⚠️  ADVERTENCIA: Archivo PDF no existe en la ruta: ${localPdfPath}`);
-        console.log('🔄 Generando PDF antes de enviar a SignNow...');
+      // ✍️ SIEMPRE regenerar el PDF antes de enviarlo a firmar: así el cliente recibe la versión
+      // actual, con la firma de la empresa ya puesta (nunca un PDF viejo guardado sin nuestra firma).
+      {
+        console.log('🔄 Generando PDF actualizado (con la firma de la empresa) antes de enviar a firma...');
         
         try {
           const regeneratedPdfPath = await generateAndSaveBudgetPDF(budget.toJSON());
@@ -845,7 +845,7 @@ if (leadSource === 'sales_rep' && createdByStaffId) {
         const clientMailOptions = {
           to: budget.Permit.applicantEmail,
           subject: `Budget Proposal #${idBudget} for ${budget.Permit.propertyAddress || budget.propertyAddress}`,
-          text: `Dear ${budget.Permit.applicantName || 'Customer'},\n\nPlease find attached the budget proposal #${idBudget} for the property located at ${budget.Permit.propertyAddress || budget.propertyAddress}.\n\nExpiration Date: ${budget.expirationDate ? new Date(budget.expirationDate).toLocaleDateString() : 'N/A'}\nTotal Amount: $${parseFloat(budget.totalPrice || 0).toFixed(2)}\nInitial Payment (${budget.initialPaymentPercentage || 60}%): $${parseFloat(budget.initialPayment || 0).toFixed(2)}\n\n${budget.generalNotes ? 'Notes:\n' + budget.generalNotes + '\n\n' : ''}NEXT STEPS:\n- Review the attached PDF carefully\n- You will receive a separate email from SignNow to digitally sign the document\n- After signing, you can proceed with the initial payment\n- If you have any questions, please contact us\n\nBest regards,\nZurcher Construction`,
+          text: `Dear ${budget.Permit.applicantName || 'Customer'},\n\nPlease find attached the budget proposal #${idBudget} for the property located at ${budget.Permit.propertyAddress || budget.propertyAddress}.\n\nExpiration Date: ${budget.expirationDate ? new Date(budget.expirationDate).toLocaleDateString() : 'N/A'}\nTotal Amount: $${parseFloat(budget.totalPrice || 0).toFixed(2)}\nInitial Payment (${budget.initialPaymentPercentage || 60}%): $${parseFloat(budget.initialPayment || 0).toFixed(2)}\n\nNEXT STEPS:\n- Review the attached PDF carefully\n- You will receive a separate email from SignNow to digitally sign the document\n- After signing, you can proceed with the initial payment\n- If you have any questions, please contact us\n\nBest regards,\nZurcher Construction`,
           html: `
       <div style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
         <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -877,12 +877,7 @@ if (leadSource === 'sales_rep' && createdByStaffId) {
             </table>
           </div>
           
-          ${budget.generalNotes ? `
-          <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0;">
-            <h4 style="color: #856404; margin-top: 0;">Additional Notes:</h4>
-            <p style="margin-bottom: 0; color: #856404;">${budget.generalNotes}</p>
-          </div>
-          ` : ''}
+          <!-- Notas internas del presupuesto: no se envían al cliente -->
           
           <div style="background-color: #e6f3ff; padding: 20px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #007bff;">
             <h3 style="color: #1a365d; margin-top: 0; margin-bottom: 15px;">📋 Next Steps:</h3>
@@ -979,7 +974,7 @@ if (leadSource === 'sales_rep' && createdByStaffId) {
       
       const emailMessage = `Dear ${budget.Permit.applicantName || 'Valued Client'},\n\n` +
         `Please review and sign the attached ${budget.invoiceNumber ? 'invoice' : 'budget'} document.\n\n` +
-        `${budget.generalNotes ? budget.generalNotes + '\n\n' : ''}` +
+        // (las notas del presupuesto son internas: no van en el mensaje al cliente)
         `If you have any questions, please contact us.\n\n` +
         `Best regards,\nZurcher Construction`;
 
@@ -2941,7 +2936,7 @@ async optionalDocs(req, res) {
             const clientMailOptions = {
               to: budget.Permit.applicantEmail,
               subject: `Budget Proposal #${idBudget} for ${budget.propertyAddress}`,
-              text: `Dear ${budget.applicantName || 'Customer'},\n\nPlease find attached the budget proposal #${idBudget} for the property located at ${budget.propertyAddress}.\n\nExpiration Date: ${budget.expirationDate ? new Date(budget.expirationDate).toLocaleDateString() : 'N/A'}\nTotal Amount: $${parseFloat(budget.totalPrice || 0).toFixed(2)}\nInitial Payment (${budget.initialPaymentPercentage || 60}%): $${parseFloat(budget.initialPayment || 0).toFixed(2)}\n\n${budget.generalNotes ? 'Notes:\n' + budget.generalNotes + '\n\n' : ''}NEXT STEPS:\n- Review the attached PDF carefully\n- You will receive a separate email from SignNow to digitally sign the document once approved\n- If you have any questions, please contact us\n\nBest regards,\nZurcher Construction`,
+              text: `Dear ${budget.applicantName || 'Customer'},\n\nPlease find attached the budget proposal #${idBudget} for the property located at ${budget.propertyAddress}.\n\nExpiration Date: ${budget.expirationDate ? new Date(budget.expirationDate).toLocaleDateString() : 'N/A'}\nTotal Amount: $${parseFloat(budget.totalPrice || 0).toFixed(2)}\nInitial Payment (${budget.initialPaymentPercentage || 60}%): $${parseFloat(budget.initialPayment || 0).toFixed(2)}\n\nNEXT STEPS:\n- Review the attached PDF carefully\n- You will receive a separate email from SignNow to digitally sign the document once approved\n- If you have any questions, please contact us\n\nBest regards,\nZurcher Construction`,
               html: `
           <div style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
             <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -2973,12 +2968,7 @@ async optionalDocs(req, res) {
                 </table>
               </div>
               
-              ${budget.generalNotes ? `
-              <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0;">
-                <h4 style="color: #856404; margin-top: 0;">Additional Notes:</h4>
-                <p style="margin-bottom: 0; color: #856404;">${budget.generalNotes}</p>
-              </div>
-              ` : ''}
+              <!-- Notas internas del presupuesto: no se envían al cliente -->
               
               <div style="background-color: #e6f3ff; padding: 20px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #007bff;">
                 <h3 style="color: #1a365d; margin-top: 0; margin-bottom: 15px;">📋 Next Steps:</h3>
@@ -4869,6 +4859,9 @@ async optionalDocs(req, res) {
         budgetData.applicantName = budgetData.Permit.applicantName;
         budgetData.applicantEmail = budgetData.Permit.applicantEmail;
       }
+
+      // 🔒 Las notas del presupuesto son internas (seguimiento del equipo): nunca se muestran al cliente
+      delete budgetData.generalNotes;
 
       res.json(budgetData);
 

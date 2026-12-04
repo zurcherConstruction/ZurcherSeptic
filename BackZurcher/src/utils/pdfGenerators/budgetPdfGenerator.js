@@ -19,6 +19,10 @@ const {
 } = require('./shared/constants');
 
 const { formatDateDDMMYYYY } = require('./shared/helpers');
+
+// ✍️ Firma de la empresa (misma imagen que el contrato de mantenimiento y el permiso de operación)
+const COMPANY_SIGNATURE_PATH = path.join(__dirname, '../../assets/firma_empresa.png');
+const formatDateMMDDYYYY = (d) => d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit', year: 'numeric' });
 const { title } = require('process');
 // === CONFIGURACIÓN DE ITEMS INCLUIDOS ===
 
@@ -1037,17 +1041,37 @@ function _buildTermsAndConditionsPage_v2(doc, budgetData, formattedDate, formatt
       .strokeColor(COLOR_TEXT_DARK).lineWidth(0.5).stroke();
     doc.moveDown(2.5);
 
-    currentLineY = doc.y;
+    // ✍️ Firma de la empresa (como en el contrato de mantenimiento y el permiso de operación):
+    // el presupuesto sale firmado por nosotros antes de enviarlo al cliente.
+    // Ojo: no usar el texto "Date:" en esta fila — DocuSign pone la fecha de firma del cliente en cada "Date:".
+    currentLineY = doc.y + 16; // espacio para la imagen de la firma
     doc.text("Provider Representative:", NEW_PAGE_MARGIN, currentLineY, { width: 110 });
-    doc.moveTo(NEW_PAGE_MARGIN + 110, currentLineY + 8)
-      .lineTo(NEW_PAGE_MARGIN + 110 + (sigLineFullWidth - 30), currentLineY + 8)
+    const providerLineX = NEW_PAGE_MARGIN + 110;
+    const providerLineWidth = sigLineFullWidth - 30;
+    doc.moveTo(providerLineX, currentLineY + 8)
+      .lineTo(providerLineX + providerLineWidth, currentLineY + 8)
       .strokeColor(COLOR_TEXT_DARK).lineWidth(0.5).stroke();
 
-    doc.text("Date:", NEW_PAGE_MARGIN + sigFieldWidth + 10, currentLineY, { width: 30 });
-    doc.moveTo(NEW_PAGE_MARGIN + sigFieldWidth + 10 + 30, currentLineY + 8)
-      .lineTo(NEW_PAGE_MARGIN + sigFieldWidth + 10 + 30 + dateLineFullWidth, currentLineY + 8)
-      .strokeColor(COLOR_TEXT_DARK).lineWidth(0.5).stroke();
-    doc.moveDown(1.5);
+    if (fs.existsSync(COMPANY_SIGNATURE_PATH)) {
+      try {
+        const sigHeight = 36;
+        const sigWidth = Math.min(sigHeight * 1.5, providerLineWidth); // firma_empresa.png es 3:2
+        doc.image(COMPANY_SIGNATURE_PATH, providerLineX + 8, currentLineY + 8 - sigHeight + 4, { fit: [sigWidth, sigHeight] });
+      } catch (e) {
+        console.warn('⚠️ No se pudo poner la firma de la empresa en el presupuesto:', e.message);
+      }
+    }
+
+    doc.font(FONT_FAMILY_REGULAR).fontSize(8).fillColor(COLOR_TEXT_DARK);
+    doc.text("Signed on:", NEW_PAGE_MARGIN + sigFieldWidth + 10, currentLineY, { width: 45 });
+    doc.text(formatDateMMDDYYYY(new Date()), NEW_PAGE_MARGIN + sigFieldWidth + 10 + 47, currentLineY, { width: dateLineFullWidth });
+
+    doc.fontSize(7).fillColor(COLOR_TEXT_MEDIUM)
+      .text('Damian Zurcher · Zurcher Construction LLC', providerLineX, currentLineY + 12, { width: providerLineWidth + 40 });
+    doc.fontSize(8).fillColor(COLOR_TEXT_DARK);
+
+    doc.y = currentLineY + 24;
+    doc.moveDown(1);
   }
 }
 
