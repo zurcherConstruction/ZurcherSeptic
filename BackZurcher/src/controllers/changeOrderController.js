@@ -202,8 +202,8 @@ const sendChangeOrderToClient = async (req, res) => {
       name: "ZURCHER CONSTRUCTION LLC.",
       addressLine1: "9837 Clear Cloud Aly",
       cityStateZip: "Winter Garden 34787",
-      phone: "+1 (407) 419-4495",
-      email: "zurcherseptic@gmail.com",
+      phone: "+1 (954) 636-8200",
+      email: "admin@zurcherseptic.com",
       logoPath: path.join(__dirname, '../assets/logo_zurcher_construction.png'), 
     };
     
@@ -801,8 +801,8 @@ const previewChangeOrderPDF = async (req, res) => {
       name: "ZURCHER CONSTRUCTION LLC.",
       addressLine1: "9837 Clear Cloud Aly",
       cityStateZip: "Winter Garden 34787",
-      phone: "+1 (407) 419-4495",
-      email: "zurcherseptic@gmail.com",
+      phone: "+1 (954) 636-8200",
+      email: "admin@zurcherseptic.com",
       logoPath: path.join(__dirname, '../assets/logo_zurcher_construction.png'),
     };
 

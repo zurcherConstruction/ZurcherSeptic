@@ -16,8 +16,8 @@ function ThankYou() {
   }, []);
 
   // Configuración de contacto
-  const phone = "+1 (407) 419-4495";
-  const whatsappNumber = "14074194495"; // Updated to match the main number
+  const phone = "+1 (954) 636-8200";
+  const whatsappNumber = "19546368200"; // Updated to match the main number
   const whatsappMessage = "Hello, I have a question about the contracted services.";
 
   const handleContactUsClick = () => {

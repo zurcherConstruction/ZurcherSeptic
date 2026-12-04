@@ -1,4 +1,5 @@
-const { Budget, Work, Permit, SalesLead, Staff, MarketingCampaign } = require('../data');
+const { MarketingCampaign } = require('../data');
+const { getMarketingRecipients, getSuppressedEmails, getSubscriberIdsByEmail, syncSystemContactsToNewsletter, normalizeEmail } = require('../services/contactLists');
 const { Op } = require('sequelize');
 const nodemailer = require('nodemailer');
 
@@ -9,130 +10,16 @@ class CompanyEmailController {
    */
   async getUniqueRecipients(req, res) {
     try {
-      console.log('📧 Obteniendo emails únicos de todas las fuentes...');
-
-      // Objeto para almacenar emails únicos con sus fuentes
-      const emailMap = new Map();
-
-      // 1️⃣ BUDGETS
-      const budgets = await Budget.findAll({
-        attributes: ['idBudget', 'applicantName', 'applicantEmail', 'propertyAddress'],
-        where: {
-          applicantEmail: { [Op.ne]: null },
-        },
-        raw: true
-      });
-
-      budgets.forEach(b => {
-        const email = b.applicantEmail?.trim().toLowerCase();
-        if (email && email.includes('@')) {
-          if (!emailMap.has(email)) {
-            emailMap.set(email, {
-              email: email,
-              name: b.applicantName,
-              sources: [],
-              address: b.propertyAddress
-            });
-          }
-          emailMap.get(email).sources.push('budget');
-        }
-      });
-
-      // 2️⃣ WORKS (via Budget)
-      const works = await Work.findAll({
-        include: [{
-          model: Budget,
-          as: 'budget',
-          attributes: ['applicantEmail', 'applicantName', 'propertyAddress'],
-          required: true,
-          where: {
-            applicantEmail: { [Op.ne]: null }
-          }
-        }],
-        raw: true
-      });
-
-      works.forEach(w => {
-        const email = w['budget.applicantEmail']?.trim().toLowerCase();
-        if (email && email.includes('@')) {
-          if (!emailMap.has(email)) {
-            emailMap.set(email, {
-              email: email,
-              name: w['budget.applicantName'],
-              sources: [],
-              address: w['budget.propertyAddress']
-            });
-          }
-          if (!emailMap.get(email).sources.includes('work')) {
-            emailMap.get(email).sources.push('work');
-          }
-        }
-      });
-
-      // 3️⃣ SALES LEADS
-      const salesLeads = await SalesLead.findAll({
-        attributes: ['id', 'applicantName', 'applicantEmail', 'propertyAddress'],
-        where: {
-          applicantEmail: { [Op.ne]: null },
-          status: { [Op.notIn]: ['lost', 'archived'] } // Excluir leads perdidos/archivados
-        },
-        raw: true
-      });
-
-      salesLeads.forEach(s => {
-        const email = s.applicantEmail?.trim().toLowerCase();
-        if (email && email.includes('@')) {
-          if (!emailMap.has(email)) {
-            emailMap.set(email, {
-              email: email,
-              name: s.applicantName,
-              sources: [],
-              address: s.propertyAddress
-            });
-          }
-          if (!emailMap.get(email).sources.includes('sales_lead')) {
-            emailMap.get(email).sources.push('sales_lead');
-          }
-        }
-      });
-
-      // 4️⃣ PERMITS (Legacy)
-      const permits = await Permit.findAll({
-        attributes: ['idPermit', 'applicantName', 'applicantEmail', 'propertyAddress'],
-        where: {
-          applicantEmail: { [Op.ne]: null }
-        },
-        raw: true
-      });
-
-      permits.forEach(p => {
-        const email = p.applicantEmail?.trim().toLowerCase();
-        if (email && email.includes('@')) {
-          if (!emailMap.has(email)) {
-            emailMap.set(email, {
-              email: email,
-              name: p.applicantName,
-              sources: [],
-              address: p.propertyAddress
-            });
-          }
-          if (!emailMap.get(email).sources.includes('permit')) {
-            emailMap.get(email).sources.push('permit');
-          }
-        }
-      });
-
-      // Convertir Map a Array
-      const uniqueRecipients = Array.from(emailMap.values());
-
-      console.log(`✅ ${uniqueRecipients.length} emails únicos encontrados`);
-
+      // 📇 Misma lista que el Newsletter: contactos del sistema + suscriptos desde la web,
+      // sin desuscriptos, rebotados ni borrados de la lista
+      const { recipients, suppressedCount } = await getMarketingRecipients();
+      console.log(`✅ ${recipients.length} destinatarios (${suppressedCount} excluidos por baja/rebote)`);
       res.json({
         success: true,
-        count: uniqueRecipients.length,
-        recipients: uniqueRecipients
+        count: recipients.length,
+        suppressedCount,
+        recipients,
       });
-
     } catch (error) {
       console.error('❌ Error al obtener emails únicos:', error);
       res.status(500).json({
@@ -270,6 +157,31 @@ class CompanyEmailController {
     const campaign = await MarketingCampaign.findByPk(campaignId);
     let sentCount = retry ? (campaign?.sentCount || 0) : 0;
     const failedEmails = [];
+
+    // 🚫 Nunca enviar a desuscriptos / rebotados / borrados (se revisa al momento de enviar,
+    // también en los reintentos, por si alguien se dio de baja mientras tanto)
+    // 🔗 Cada email lleva su link de baja → todos los destinatarios tienen que estar en la lista del Newsletter
+    let unsubscribeIds = new Map();
+    try {
+      const suppressed = await getSuppressedEmails();
+      const before = recipients.length;
+      recipients = recipients.filter(r => {
+        const email = normalizeEmail(r.email);
+        return email && !suppressed.has(email);
+      });
+      if (before !== recipients.length) {
+        console.log(`🚫 [Campaña] ${before - recipients.length} destinatarios excluidos (dados de baja o inválidos)`);
+      }
+      await syncSystemContactsToNewsletter({ force: true });
+      unsubscribeIds = await getSubscriberIdsByEmail(recipients.map(r => r.email));
+    } catch (err) {
+      console.error('⚠️ [Campaña] No se pudo verificar la lista de bajas:', err.message);
+    }
+    const apiUrl = (process.env.API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+    const unsubscribeUrlFor = (email) => {
+      const id = unsubscribeIds.get(normalizeEmail(email));
+      return id ? `${apiUrl}/newsletter/public-unsubscribe/${id}` : 'mailto:admin@zurcherseptic.com?subject=Unsubscribe';
+    };
     const htmlContent = this._buildEmailHTML(message, imageUrl, emailTitle, titleColor, titleFont);
     const saveProgress = (extra = {}) => MarketingCampaign.update(
       { sentCount, failedCount: failedEmails.length, failedEmails: failedEmails.length ? failedEmails : null, ...extra },
@@ -286,7 +198,11 @@ class CompanyEmailController {
               from: `"Zurcher Septic " <${process.env.SMTP_USER}>`,
               to: recipient.email,
               subject,
-              html: htmlContent.replace(/\{\{NAME\}\}/g, recipient.name || 'Valued Customer'),
+              html: htmlContent
+                .replace(/\{\{NAME\}\}/g, recipient.name || 'Valued Customer')
+                .replace(/\{\{UNSUBSCRIBE_URL\}\}/g, unsubscribeUrlFor(recipient.email)),
+              // Botón "Unsubscribe" nativo de Gmail / Outlook
+              headers: { 'List-Unsubscribe': `<${unsubscribeUrlFor(recipient.email)}>` },
             });
             sentCount++;
             console.log(`✅ [Campaña] ${i + 1}/${recipients.length} enviado a: ${recipient.email}`);
@@ -436,9 +352,9 @@ class CompanyEmailController {
                       
                       <!-- Message -->
                       <tr>
-                        <td style="font-family: 'Open Sans', Arial, sans-serif; font-size: 16px; line-height: 1.8; color: #333333; padding-bottom: 30px; white-space: pre-wrap;">
-                          ${message}
-                        </td>
+                        <!-- ⚠️ El mensaje va pegado a las etiquetas: con white-space: pre-wrap, cualquier espacio o salto
+                             de línea del código se muestra en el email y corre el saludo hacia la derecha -->
+                        <td align="left" style="font-family: 'Open Sans', Arial, sans-serif; font-size: 16px; line-height: 1.8; color: #333333; padding-bottom: 30px; white-space: pre-wrap; text-align: left;">${String(message || '').replace(/^\s+|\s+$/g, '')}</td>
                       </tr>
                       
                       ${imageUrl ? `
@@ -482,7 +398,7 @@ class CompanyEmailController {
                             Septic System Installation & Maintenance
                           </p>
                           <p style="margin: 5px 0; font-family: 'Open Sans', Arial, sans-serif; font-size: 14px; color: #666666;">
-                            📧 admin@zurcherseptic.com | 📞 Contact Us
+                            📧 <a href="mailto:admin@zurcherseptic.com" style="color: #666666; text-decoration: none;">admin@zurcherseptic.com</a> | 📞 <a href="tel:+19546368200" style="color: #666666; text-decoration: none;">+1 (954) 636-8200</a>
                           </p>
                           <table border="0" cellpadding="0" cellspacing="0" width="200" style="margin: 20px auto;">
                             <tr>
@@ -491,6 +407,9 @@ class CompanyEmailController {
                           </table>
                           <p style="margin: 10px 0 0 0; font-family: 'Open Sans', Arial, sans-serif; font-size: 12px; color: #999999;">
                             You're receiving this email because you're a valued customer of Zurcher Septic.
+                          </p>
+                          <p style="margin: 8px 0 0 0; font-family: 'Open Sans', Arial, sans-serif; font-size: 12px; color: #999999;">
+                            Don't want to receive these emails? <a href="{{UNSUBSCRIBE_URL}}" style="color: #1a3a5c; text-decoration: underline;">Unsubscribe</a>
                           </p>
                         </td>
                       </tr>

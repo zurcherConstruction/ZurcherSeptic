@@ -100,8 +100,8 @@ const PrivacyPolicy = () => {
             </p>
             <div className="mt-4 p-4 bg-gray-100 rounded-lg">
               <p><strong>Zurcher Construction</strong></p>
-              <p>Email: zurcherSeptic@gmail.com</p>
-              <p>Phone: +1 (407) 419-4495</p>
+              <p>Email: admin@zurcherseptic.com</p>
+              <p>Phone: +1 (954) 636-8200</p>
             </div>
           </section>
 

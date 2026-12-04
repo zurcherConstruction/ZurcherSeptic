@@ -460,7 +460,7 @@ const createPermit = async (req, res, next) => {
         parcelNo: permit.parcelNo || '',
         applicationNo: permit.applicationNo || '',
         ppiPropertyOwnerEmail: permit.ppiPropertyOwnerEmail || 'admin@zurcherseptic.com',
-        ppiPropertyOwnerPhone: permit.ppiPropertyOwnerPhone || '+1 (407) 419-4495',
+        ppiPropertyOwnerPhone: permit.ppiPropertyOwnerPhone || '+1 (954) 636-8200',
         ppiAuthorizationType: permit.ppiAuthorizationType || 'initial',
         // Part 4 - Inspector Data
         ppiInspectorName: permit.ppiInspectorName || '',
@@ -1642,7 +1642,7 @@ const generatePPIPreview = async (req, res) => {
       parcelNo: permit.parcelNo || '',
       applicationNo: permit.applicationNo || '',
       ppiPropertyOwnerEmail: permit.ppiPropertyOwnerEmail || 'admin@zurcherseptic.com',
-      ppiPropertyOwnerPhone: permit.ppiPropertyOwnerPhone || '+1 (407) 419-4495',
+      ppiPropertyOwnerPhone: permit.ppiPropertyOwnerPhone || '+1 (954) 636-8200',
       ppiAuthorizationType: permit.ppiAuthorizationType || 'initial',
       // Part 4 - Inspector Data
       ppiInspectorName: permit.ppiInspectorName || '',

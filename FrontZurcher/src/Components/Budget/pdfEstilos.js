@@ -36,8 +36,8 @@ const BudgetPDF = ({ budget, editMode = false }) => {
       doc.text("Zurcher Construction", 10, 45);
       doc.setFont("helvetica", "normal");
       doc.text("Septic Tank Division - CFC1433240", 10, 50);
-      doc.text("zurcherseptic@gmail.com", 10, 55);
-      doc.text("+1 (407) 419-4495", 10, 60);
+      doc.text("admin@zurcherseptic.com", 10, 55);
+      doc.text("+1 (954) 636-8200", 10, 60);
 
       doc.setFontSize(12);
       doc.setFont("helvetica", "bold");
@@ -454,8 +454,8 @@ $220 for rocks.`;
    doc.text("Zurcher Construction", 10, 45);
    doc.setFont("helvetica", "normal");
    doc.text("Septic Tank Division - CFC1433240", 10, 50);
-   doc.text("zurcherseptic@gmail.com", 10, 55);
-   doc.text("+1 (407) 419-4495", 10, 60);
+   doc.text("admin@zurcherseptic.com", 10, 55);
+   doc.text("+1 (954) 636-8200", 10, 60);
    
    // Contenido específico de la página
    doc.setFontSize(12);
