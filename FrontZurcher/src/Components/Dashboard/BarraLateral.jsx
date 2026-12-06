@@ -71,6 +71,7 @@ const BarraLateral = () => {
       color: "text-indigo-400",
       items: [
         { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
+        { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
         { name: "Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
         { name: "Sales Indicators", path: "/sales-indicators", icon: FaChartPie },
       ],
@@ -200,6 +201,7 @@ const BarraLateral = () => {
           color: "text-indigo-400",
           items: [
             { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
+            { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
             { name: "Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
           ],
         },
@@ -310,6 +312,7 @@ const BarraLateral = () => {
           color: "text-indigo-400",
           items: [
             { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
+            { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
             { name: "My Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
           ],
         },

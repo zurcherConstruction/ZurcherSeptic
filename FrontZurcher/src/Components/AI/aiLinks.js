@@ -7,6 +7,7 @@ const DETAIL_ROUTES = {
   MaintenanceVisit: id => `/maintenance/${id}`,
   FleetAsset: id => `/fleet/${id}`,
   BankAccount: id => `/bank-accounts/${id}`,
+  Client: id => `/clients/${id}`,
 };
 
 // Entidades sin página de detalle: se abre el listado correspondiente
@@ -34,6 +35,7 @@ const LIST_ROUTES = {
   BudgetItem: '/itemBudget',
   QuoteRequest: '/simple-works',
   FleetMaintenance: '/fleet',
+  ClientContact: '/clients',
 };
 
 // Pantallas de detalle → registro que el usuario está viendo (contexto para la IA)
@@ -48,6 +50,7 @@ const SCREEN_PATTERNS = [
   [/^\/worker\/maintenance\/([^/]+)$/, 'MaintenanceVisit'],
   [/^\/fleet\/([^/]+)$/, 'FleetAsset'],
   [/^\/bank-accounts\/(?!new-transaction$|monthly-report$)([^/]+)$/, 'BankAccount'],
+  [/^\/clients\/([^/]+)$/, 'Client'],
 ];
 
 export function getScreenContext(pathname) {
@@ -67,6 +70,7 @@ export const CONTEXT_ACTIONS = {
   MaintenanceVisit: ['Resumime esta visita', 'Historial de mantenimiento de esta obra', '¿El cliente confirmó?'],
   FleetAsset: ['Estado y mantenimientos de este vehículo', '¿Qué vence pronto?'],
   BankAccount: ['Movimientos de este mes', 'Resumen de esta cuenta'],
+  Client: ['Resumime este cliente', '¿Qué presupuestos no aprobó?', '¿Hay correos con este cliente?', '¿Qué tiene pendiente de pago?'],
 };
 
 export const OPEN_LINK_PREFIX = '#open/';
