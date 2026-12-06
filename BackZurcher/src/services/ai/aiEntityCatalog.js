@@ -58,6 +58,8 @@ const ENTITIES = {
   SignatureDocument: 'Documents sent for e-signature and their status.',
   SystemType: 'Septic system types and base prices.',
   MarketingCampaign: 'Email marketing campaigns sent.',
+  Client: 'Client files (Clients section): one per person or company/builder. name, companyName, notes (internal). Their works/budgets/leads/invoices are NOT linked by foreign key: use get_client_profile to see everything of a client.',
+  ClientContact: 'Contacts of a client (clientId): name, role, email (lowercase), phone (10 digits, no +1), isPrimary.',
   Newsletter: 'Newsletters: status, sent/opened counts.',
   NewsletterSubscriber: 'Newsletter/marketing subscribers: email, name, phone, status, source, tags.',
   NewsletterRecipient: 'Delivery of each newsletter to each subscriber (newsletterId, subscriberId): status, sent/opened/clicked/bounced dates.',

@@ -31,6 +31,8 @@ import MonthlyInstallations from "./Components/MonthlyInstallations"; // 🆕 Vi
 import CompletedInstallations from "./Components/CompletedInstallations"; // 🆕 Vista de instalaciones completadas (ok final)
 import SalesIndicators from "./Components/SalesIndicators"; // 🆕 Indicadores mensuales de ventas
 import PumpOutProfit from "./Components/PumpOutProfit"; // 🚽 Ganancia mensual de la Desagotadora
+import ClientList from "./Components/Clients/ClientList"; // 👥 Clientes
+import ClientDetail from "./Components/Clients/ClientDetail"; // 👥 Ficha del cliente
 import StaffAttendance from "./Components/StaffAttendance"; // 🆕 Vista de asistencia del personal
 import StaffActivityDashboard from "./Components/StaffActivity/StaffActivityDashboard"; // 🆕 Monitor de actividad web
 import WorkDetail from "./Components/Works/WorkDetail";
@@ -881,6 +883,24 @@ function App() {
                 element={
                   <PrivateRoute allowedRoles={["admin", "owner", "recept"]}>
                     <AIAssistant />
+                  </PrivateRoute>
+                }
+              />
+
+              {/* 👥 Clientes: lista y ficha */}
+              <Route
+                path="/clients"
+                element={
+                  <PrivateRoute allowedRoles={["owner", "admin", "recept", "finance", "finance-viewer"]}>
+                    <ClientList />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/clients/:id"
+                element={
+                  <PrivateRoute allowedRoles={["owner", "admin", "recept", "finance", "finance-viewer"]}>
+                    <ClientDetail />
                   </PrivateRoute>
                 }
               />

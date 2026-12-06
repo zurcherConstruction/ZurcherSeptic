@@ -82,6 +82,17 @@ const BUSINESS_TOOLS = [
       },
     },
   },
+  {
+    name: 'get_client_profile',
+    description: 'Get the full CLIENT file (ficha de cliente) from the Clients section: all contacts (emails, phones, names, roles), properties, internal notes, and every work (with status and maintenance visits), budget (approved / pending / not approved), sales lead, custom invoice / pump-out, simple work and permit of that client. A client is a person or a company/builder; its records are matched by its emails, phones and company name. Search by idClient or by any text: name, company, email, phone or address (if several clients match, a short list is returned to choose from). Use it for questions like "everything about Reyes", "what did we do for this client", "which budgets did this client not approve", "client contact info".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        idClient: { type: 'string', description: 'Client UUID (from a previous result or the screen context).' },
+        search: { type: 'string', description: 'Name, company, email, phone or part of the address.' },
+      },
+    },
+  },
 ];
 
 const dateOnly = v => (v ? new Date(v).toISOString().split('T')[0] : null);
@@ -341,6 +352,51 @@ async function getWorkDetails(role, { idWork, address } = {}) {
   return result;
 }
 
+// 👥 Ficha de cliente (sección Clientes)
+async function getClientProfile({ idClient, search } = {}) {
+  const { searchClients, buildClientProfile } = require('../../controllers/clientController');
+  let id = idClient;
+  if (!id) {
+    if (!search || String(search).trim().length < 2) return { message: 'Provide idClient or a search text (name, company, email, phone or address).' };
+    const found = await searchClients(search, { limit: 15 });
+    if (found.total === 0) return { message: 'No client found.' };
+    if (found.total > 1) {
+      return {
+        message: 'Several clients match; ask which one or call again with idClient.',
+        total: found.total,
+        matches: found.clients.map(c => ({
+          idClient: c.idClient, name: c.name, companyName: c.companyName, email: c.email, phone: c.phone,
+          addresses: c.addresses, stage: c.stage, counts: c.counts,
+        })),
+      };
+    }
+    id = found.clients[0].idClient;
+  }
+  const profile = await buildClientProfile(id);
+  if (!profile) return { message: 'No client found with that idClient.' };
+  const { client } = profile;
+  // Listas largas (constructores con muchas propiedades): solo las 40 más recientes de cada una, con el total
+  const MAX = 40;
+  const truncated = {};
+  for (const key of ['works', 'budgets', 'permits', 'leads', 'invoices', 'simpleWorks']) {
+    if (profile[key].length > MAX) {
+      truncated[key] = { total: profile[key].length, shown: MAX };
+      profile[key] = profile[key].slice(0, MAX);
+    }
+  }
+  if (Object.keys(truncated).length) profile.truncated = { ...truncated, note: 'Only the most recent records are listed; summary.counts has the real totals. Use query_records for the rest.' };
+  // Sin datos internos que no le sirven a la IA
+  return {
+    ...profile,
+    client: {
+      ...client,
+      portalUrl: client.portalToken ? `${process.env.FRONTEND_URL || ''}/client-portal/${client.portalToken}` : null,
+      portalToken: undefined,
+      contacts: client.contacts.map(c => ({ name: c.name, role: c.role, email: c.email, phone: c.phone, isPrimary: c.isPrimary })),
+    },
+  };
+}
+
 async function executeBusinessTool(role, name, input) {
   switch (name) {
     case 'get_works_summary': return getWorksSummary(input);
@@ -350,6 +406,7 @@ async function executeBusinessTool(role, name, input) {
     case 'get_revenue_summary': return getRevenueSummary(input);
     case 'get_maintenance_summary': return getMaintenanceSummary();
     case 'get_work_details': return getWorkDetails(role, input);
+    case 'get_client_profile': return getClientProfile(input);
     default: return undefined;
   }
 }

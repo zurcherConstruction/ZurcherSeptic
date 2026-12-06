@@ -1036,6 +1036,10 @@ AIConversation.belongsTo(Staff, { foreignKey: 'staffId', as: 'staff' });
 AIConversation.hasMany(AIMessage, { foreignKey: 'conversationId', as: 'messages', onDelete: 'CASCADE' });
 AIMessage.belongsTo(AIConversation, { foreignKey: 'conversationId' });
 
+// 👥 Clientes ↔ contactos (emails / teléfonos)
+sequelize.models.Client.hasMany(sequelize.models.ClientContact, { foreignKey: 'clientId', as: 'contacts', onDelete: 'CASCADE' });
+sequelize.models.ClientContact.belongsTo(sequelize.models.Client, { foreignKey: 'clientId', as: 'client' });
+
 //---------------------------------------------------------------------------------//
 module.exports = {
   ...sequelize.models, // para poder importar los modelos así: const { Product, User } = require('./db.js');
