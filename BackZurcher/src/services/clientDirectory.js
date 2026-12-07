@@ -334,7 +334,7 @@ async function buildIndex() {
 
   const byClient = new Map(clients.map(c => [c.idClient, {
     ...c, contacts: [], records: { budget: [], permit: [], lead: [], invoice: [], simplework: [], work: [] },
-    names: new Set(), addresses: new Set(), lastActivity: c.updatedAt,
+    names: new Set(), addresses: new Set(), lastActivity: null, // se toma de los registros (la ficha se creó en el sync, su fecha no dice nada)
   }]));
   contacts.forEach(c => byClient.get(c.clientId)?.contacts.push(c));
   for (const r of records) {
@@ -345,6 +345,7 @@ async function buildIndex() {
     if (r.address) c.addresses.add(String(r.address).trim());
     if (r.updatedAt && new Date(r.updatedAt) > new Date(c.lastActivity || 0)) c.lastActivity = r.updatedAt;
   }
+  for (const c of byClient.values()) if (!c.lastActivity) c.lastActivity = c.createdAt;
   return { byClient, records: byKey, recordClient };
 }
 

@@ -9,7 +9,7 @@ import {
 } from 'react-icons/fa';
 import api from '../../utils/axios';
 import {
-  money, formatPhone, formatDate, initials, useCollapsed, Label, Card, BoardColumn, Group, EmptyNote, PageHeader, HeaderStat,
+  money, formatPhone, formatDate, initials, clientTitle, looksLikeCompany, useCollapsed, Label, Card, BoardColumn, Group, EmptyNote, PageHeader, HeaderStat,
 } from './clientUi';
 
 /**
@@ -94,7 +94,7 @@ const MergeModal = ({ client, onClose, onMerged }) => {
   }, [q, client.idClient]);
 
   const merge = async (other) => {
-    if (!window.confirm(`¿Unir la ficha "${other.name}" dentro de "${client.name}"?\n\nSus contactos, obras, presupuestos y demás pasan a esta ficha y "${other.name}" deja de existir.`)) return;
+    if (!window.confirm(`¿Unir la ficha "${clientTitle(other).title}" dentro de "${clientTitle(client).title}"?\n\nSus contactos, obras, presupuestos y demás pasan a esta ficha y "${clientTitle(other).title}" deja de existir.`)) return;
     setBusy(true);
     try {
       await api.post(`/clients/${client.idClient}/merge`, { sourceId: other.idClient });
@@ -112,7 +112,7 @@ const MergeModal = ({ client, onClose, onMerged }) => {
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="bg-gradient-to-r from-slate-800 to-blue-700 text-white px-5 py-4">
           <h3 className="text-lg font-bold">Unir con otra ficha</h3>
-          <p className="text-sm text-blue-100">Buscá la ficha duplicada. Todo lo suyo pasa a <b>{client.name}</b>.</p>
+          <p className="text-sm text-blue-100">Buscá la ficha duplicada. Todo lo suyo pasa a <b>{clientTitle(client).title}</b>.</p>
         </div>
         <div className="p-5">
           <input
@@ -126,7 +126,7 @@ const MergeModal = ({ client, onClose, onMerged }) => {
             {results.map(r => (
               <div key={r.idClient} className="flex items-center justify-between py-2 gap-3">
                 <div className="min-w-0">
-                  <div className="font-medium text-sm text-slate-800">{r.name}{r.companyName ? <span className="text-slate-500"> · {r.companyName}</span> : null}</div>
+                  <div className="font-medium text-sm text-slate-800">{clientTitle(r).title}{clientTitle(r).subtitle ? <span className="text-slate-500"> · {clientTitle(r).subtitle}</span> : null}</div>
                   <div className="text-xs text-slate-500 truncate">{(r.contacts || []).map(c => c.email || formatPhone(c.phone)).filter(Boolean).join(' · ')}</div>
                 </div>
                 <button disabled={busy} onClick={() => merge(r)} className="px-3 py-1 text-xs rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 shrink-0">Unir acá</button>
@@ -253,6 +253,7 @@ const ClientDetail = () => {
 
   const portalUrl = client.portalToken ? `${window.location.origin}/client-portal/${client.portalToken}` : null;
   const primary = client.contacts.find(c => c.isPrimary) || client.contacts[0];
+  const { title, subtitle } = clientTitle(client);
 
   const budgetGroups = [
     { key: 'approved', label: 'Aprobados', tone: 'text-emerald-700', color: 'green', items: budgets.filter(b => APPROVED_BUDGET.includes(b.status) || b.hasWork) },
@@ -283,8 +284,14 @@ const ClientDetail = () => {
         </button>
         {editingHeader ? (
           <div className="flex flex-col md:flex-row gap-2 md:items-center">
-            <input value={header.name} onChange={(e) => setHeader(h => ({ ...h, name: e.target.value }))} placeholder="Nombre" className="rounded-lg px-3 py-2 text-lg font-semibold text-slate-800 flex-1" />
-            <input value={header.companyName} onChange={(e) => setHeader(h => ({ ...h, companyName: e.target.value }))} placeholder="Empresa (opcional)" className="rounded-lg px-3 py-2 text-slate-800 flex-1" />
+            <label className="flex-1 text-xs text-blue-100">
+              Contacto (se muestra como título)
+              <input value={header.companyName} onChange={(e) => setHeader(h => ({ ...h, companyName: e.target.value }))} placeholder="Ej: Alejandro Reyes (opcional)" className="mt-1 w-full rounded-lg px-3 py-2 text-lg font-semibold text-slate-800" />
+            </label>
+            <label className="flex-1 text-xs text-blue-100">
+              Nombre / propietario
+              <input value={header.name} onChange={(e) => setHeader(h => ({ ...h, name: e.target.value }))} placeholder="Nombre" className="mt-1 w-full rounded-lg px-3 py-2 text-slate-800" />
+            </label>
             <div className="flex gap-2">
               <button onClick={() => setEditingHeader(false)} className="px-3 py-2 text-sm rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">Cancelar</button>
               <button onClick={saveHeader} className="px-3 py-2 text-sm rounded-lg bg-white text-slate-800 font-semibold hover:bg-blue-50">Guardar</button>
@@ -293,12 +300,12 @@ const ClientDetail = () => {
         ) : (
           <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-bold shadow-lg shrink-0 ${client.companyName ? 'bg-[#0f766e]' : 'bg-gradient-to-br from-blue-500 to-blue-600'}`}>
-                {client.companyName ? <FaBuilding /> : initials(client.name)}
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-bold shadow-lg shrink-0 ${looksLikeCompany(title) ? 'bg-[#0f766e]' : 'bg-gradient-to-br from-blue-500 to-blue-600'}`}>
+                {looksLikeCompany(title) ? <FaBuilding /> : initials(title)}
               </div>
               <div className="min-w-0">
-                <h1 className="text-2xl md:text-3xl font-bold truncate">{client.name}</h1>
-                {client.companyName && <div className="flex items-center gap-1.5 text-blue-100"><FaBuilding className="text-sm" /> {client.companyName}</div>}
+                <h1 className="text-2xl md:text-3xl font-bold truncate">{title}</h1>
+                {subtitle && <div className="flex items-center gap-1.5 text-blue-100" title="Nombre / propietario de la ficha"><FaBuilding className="text-sm shrink-0" /> <span className="truncate">{subtitle}</span></div>}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-blue-100 mt-1">
                   {primary?.phone && <a href={`tel:+1${primary.phone}`} className="flex items-center gap-1.5 hover:text-white"><FaPhone className="text-xs" /> {formatPhone(primary.phone)}</a>}
                   {primary?.email && <a href={`mailto:${primary.email}`} className="flex items-center gap-1.5 hover:text-white"><FaEnvelope className="text-xs" /> {primary.email}</a>}

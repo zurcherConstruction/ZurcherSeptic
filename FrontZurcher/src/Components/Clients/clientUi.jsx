@@ -21,6 +21,17 @@ export const formatDate = (d) => {
 export const initials = (name) =>
   String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 
+// Título de la ficha: si tiene Contact (el que usamos al cotizar, ej. "Alejandro Reyes"), se muestra el contacto
+// y abajo el propietario/LLC. Así los constructores con muchas propiedades se ven por su contacto.
+const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+export const clientTitle = (c) => {
+  const contact = String(c?.companyName || '').trim();
+  const name = String(c?.name || '').trim();
+  if (contact && fold(contact) !== fold(name)) return { title: contact, subtitle: name || null };
+  return { title: name || contact || 'Sin nombre', subtitle: null };
+};
+export const looksLikeCompany = (s) => /\b(llc|lllp|llp|inc|corp|co|ltd|group|builders?|construction|constructores|homes|development|enterprises?|investments?|holdings?|properties|realty)\b/i.test(String(s || ''));
+
 // Estado plegado/desplegado recordado en el navegador
 export function useCollapsed(storageKey) {
   const read = () => {
