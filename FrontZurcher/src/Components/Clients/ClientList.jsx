@@ -7,7 +7,7 @@ import {
 } from 'react-icons/fa';
 import api from '../../utils/axios';
 import {
-  money, formatPhone, formatDate, initials, useCollapsed, Label, Card, BoardColumn, EmptyNote, PageHeader, HeaderStat,
+  money, formatPhone, formatDate, initials, clientTitle, looksLikeCompany, useCollapsed, Label, Card, BoardColumn, EmptyNote, PageHeader, HeaderStat,
 } from './clientUi';
 
 /**
@@ -26,13 +26,15 @@ const STAGES = [
 ];
 
 const FILTERS = [
-  { value: 'all', label: 'Todos' },
+  { value: 'all', label: 'Todos (clientes reales primero)' },
+  { value: 'real', label: 'Clientes reales (ya trabajamos)' },
   { value: 'active', label: 'Con obra en curso' },
   { value: 'works', label: 'Con obras' },
   { value: 'maintenance', label: 'En mantenimiento' },
   { value: 'pending', label: 'Presupuestos pendientes' },
   { value: 'notApproved', label: 'Presupuestos no aprobados' },
   { value: 'leads', label: 'Leads abiertos' },
+  { value: 'prospects', label: 'Solo prospectos (sin presupuesto)' },
   { value: 'companies', label: 'Empresas / constructores' },
 ];
 
@@ -40,6 +42,8 @@ const ClientLabels = ({ c }) => {
   const closed = c.counts.works - c.counts.worksActive - c.counts.worksMaintenance;
   return (
     <div className="flex flex-wrap gap-1">
+      {c.kind === 'client' && <Label color="green" title="Ya trabajó con nosotros">Cliente</Label>}
+      {c.kind === 'prospect' && <Label color="gray" title="Solo lead/prospecto, sin presupuesto">Prospecto</Label>}
       {c.counts.worksActive > 0 && <Label color="blue">{c.counts.worksActive} en obra</Label>}
       {c.counts.worksMaintenance > 0 && <Label color="teal">{c.counts.worksMaintenance} mantenim.</Label>}
       {closed > 0 && <Label color="gray">{closed} cerrada{closed > 1 ? 's' : ''}</Label>}
@@ -52,20 +56,35 @@ const ClientLabels = ({ c }) => {
   );
 };
 
-const Avatar = ({ name, company }) => (
-  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow ${company ? 'bg-[#0f766e]' : 'bg-[#445868]'}`}>
-    {company ? <FaBuilding /> : initials(name)}
-  </div>
-);
+const Avatar = ({ name }) => {
+  const company = looksLikeCompany(name);
+  return (
+    <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow ${company ? 'bg-[#0f766e]' : 'bg-[#445868]'}`}>
+      {company ? <FaBuilding /> : initials(name)}
+    </div>
+  );
+};
+
+// Contacto como título y propietario/LLC abajo (ver clientTitle)
+const ClientName = ({ c, titleClass = '' }) => {
+  const { title, subtitle } = clientTitle(c);
+  return (
+    <div className="min-w-0 flex-1">
+      <div className={`font-semibold text-slate-800 leading-tight truncate ${titleClass}`}>{title}</div>
+      {subtitle && (
+        <div className="text-xs text-slate-500 truncate" title={subtitle}>
+          {subtitle}{c.addressesCount > 1 ? ` · ${c.addressesCount} propiedades` : ''}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ClientCard = ({ c, onOpen, strip }) => (
   <Card strip={strip} onClick={onOpen}>
     <div className="flex items-start gap-2.5">
-      <Avatar name={c.name} company={!!c.companyName} />
-      <div className="min-w-0 flex-1">
-        <div className="font-semibold text-slate-800 leading-tight truncate group-hover:text-blue-700">{c.name}</div>
-        {c.companyName && <div className="text-xs text-slate-500 truncate">{c.companyName}</div>}
-      </div>
+      <Avatar name={clientTitle(c).title} />
+      <ClientName c={c} titleClass="group-hover:text-blue-700" />
       {c.approvedTotal > 0 && <div className="text-xs font-bold text-[#0f766e] whitespace-nowrap">{money(c.approvedTotal)}</div>}
     </div>
     {c.addresses[0] && (
@@ -274,11 +293,8 @@ const ClientList = () => {
                         <tr key={c.idClient} onClick={() => navigate(`/clients/${c.idClient}`)} className="hover:bg-blue-50/60 cursor-pointer align-top">
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2.5">
-                              <Avatar name={c.name} company={!!c.companyName} />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-slate-800">{c.name}</div>
-                                {c.companyName && <div className="text-xs text-slate-500">{c.companyName}</div>}
-                              </div>
+                              <Avatar name={clientTitle(c).title} />
+                              <ClientName c={c} />
                             </div>
                           </td>
                           <td className="px-4 py-3 text-slate-600">

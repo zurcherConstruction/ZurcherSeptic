@@ -21,6 +21,18 @@ function stageOf(counts) {
   return 'other';
 }
 
+// Qué tan real es el cliente (para ordenar): 0 ya trabajó con nosotros · 1 presupuesto pendiente · 2 solo presupuestos no aprobados · 3 solo prospecto/lead
+function tierOf(counts) {
+  if (counts.works || counts.budgetsApproved || counts.simpleWorks || counts.invoices) return 0;
+  if (counts.budgetsPending > 0) return 1;
+  if (counts.budgets > 0) return 2;
+  return 3;
+}
+const KIND_BY_TIER = ['client', 'quoted', 'quoted', 'prospect'];
+
+// Cómo se llama al cliente: el Contact (el que se usa al cotizar, ej. "Alejandro Reyes") si lo hay; si no, el nombre de la ficha
+const displayNameOf = (c) => (c.companyName && c.companyName.trim()) || c.name;
+
 function summarize(c) {
   const { budget, permit, lead, invoice, simplework, work } = c.records;
   const budgetsWithWork = new Set(work.flatMap(w => w.links.filter(l => l.startsWith('budget:')).map(l => l.slice(7))));
@@ -45,6 +57,7 @@ function summarize(c) {
     idClient: c.idClient,
     name: c.name,
     companyName: c.companyName,
+    displayName: displayNameOf(c),
     email: primary.email || c.contacts.find(x => x.email)?.email || null,
     phone: primary.phone || c.contacts.find(x => x.phone)?.phone || null,
     contactsCount: c.contacts.length,
@@ -53,18 +66,45 @@ function summarize(c) {
     lastActivity: c.lastActivity,
     counts,
     stage: stageOf(counts),
+    tier: tierOf(counts),
+    kind: KIND_BY_TIER[tierOf(counts)],
     approvedTotal: approved.reduce((s, b) => s + (b.amount || 0), 0),
   };
 }
 
-const matchesSearch = (c, q) => {
-  if (!q) return true;
+// Sin tildes ni mayúsculas: "José" = "jose"
+const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Coincidencia con la búsqueda: 0 nombre/empresa/contacto/teléfono · 1 email o nombre en algún registro · 2 solo dirección · -1 no coincide
+function matchRank(c, q) {
+  if (!q) return 0;
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const has = (parts) => {
+    const hay = fold(parts.filter(Boolean).join(' | '));
+    return words.every(w => hay.includes(w));
+  };
+  const main = [c.name, c.companyName, ...c.contacts.map(x => x.name)];
+  if (has(main)) return 0;
   const digits = q.replace(/\D/g, '');
-  const hay = [c.name, c.companyName, ...c.names, ...c.addresses, ...c.contacts.flatMap(x => [x.name, x.email])]
-    .filter(Boolean).join(' | ').toLowerCase();
-  if (q.split(/\s+/).every(w => hay.includes(w))) return true;
-  return digits.length >= 4 && c.contacts.some(x => x.phone && x.phone.includes(digits));
-};
+  if (digits.length >= 4 && c.contacts.some(x => x.phone && x.phone.includes(digits))) return 0;
+  const more = [...main, ...c.names, ...c.contacts.map(x => x.email)];
+  if (has(more)) return 1;
+  if (has([...more, ...c.addresses])) return 2;
+  return -1;
+}
+
+// Primero lo que mejor coincide, después los clientes reales, después lo más reciente
+const byPriority = (a, b) =>
+  (a.matchRank - b.matchRank) || (a.tier - b.tier) || (new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0));
+
+function rankedList(byClient, q) {
+  const list = [];
+  for (const c of byClient.values()) {
+    const rank = matchRank(c, q);
+    if (rank >= 0) list.push({ ...summarize(c), matchRank: rank });
+  }
+  return list;
+}
 
 // GET /clients?search=&filter=&page=&pageSize=
 async function listClients(req, res) {
@@ -77,7 +117,7 @@ async function listClients(req, res) {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(100, Math.max(5, parseInt(req.query.pageSize, 10) || 25));
 
-    let list = [...byClient.values()].filter(c => matchesSearch(c, q)).map(summarize);
+    let list = rankedList(byClient, q);
     if (filter === 'works') list = list.filter(c => c.counts.works > 0);
     else if (filter === 'active') list = list.filter(c => c.counts.worksActive > 0);
     else if (filter === 'maintenance') list = list.filter(c => c.counts.worksMaintenance > 0);
@@ -85,9 +125,11 @@ async function listClients(req, res) {
     else if (filter === 'leads') list = list.filter(c => c.counts.leadsOpen > 0);
     else if (filter === 'companies') list = list.filter(c => c.companyName);
     else if (filter === 'pending') list = list.filter(c => c.counts.budgetsPending > 0);
+    else if (filter === 'real') list = list.filter(c => c.tier === 0);
+    else if (filter === 'prospects') list = list.filter(c => c.tier === 3);
     if (req.query.stage && STAGES.includes(req.query.stage)) list = list.filter(c => c.stage === req.query.stage);
 
-    list.sort((a, b) => new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0));
+    list.sort(byPriority);
 
     // 🗂️ Vista tablero: columnas por etapa (las primeras N de cada una)
     if (req.query.view === 'board') {
@@ -118,8 +160,7 @@ async function searchClients(search, { limit = 10 } = {}) {
   await syncClients();
   const { byClient } = await buildIndex();
   const q = String(search || '').trim().toLowerCase();
-  const list = [...byClient.values()].filter(c => matchesSearch(c, q)).map(summarize)
-    .sort((a, b) => new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0));
+  const list = rankedList(byClient, q).sort(byPriority);
   return { total: list.length, clients: list.slice(0, limit) };
 }
 
@@ -190,6 +231,7 @@ async function buildClientProfile(idClient, { index } = {}) {
         idClient: c.idClient,
         name: c.name,
         companyName: c.companyName,
+        displayName: displayNameOf(c),
         notes: c.notes,
         createdAt: c.createdAt,
         contacts: c.contacts,

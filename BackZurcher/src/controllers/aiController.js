@@ -55,7 +55,7 @@ Access for this user's role:
 Work status lifecycle (in order):
 pending → assigned → inProgress → installed → firstInspectionPending → approvedInspection / rejectedInspection → coverPending → covered → invoiceFinal → paymentReceived → finalInspectionPending → finalApproved / finalRejected → maintenance (cancelled can happen at any point).
 
-The system logs events of each work as automatic WorkNotes (e.g. "Factura Final #N ENVIADA ... Enviado a: ..."), and status changes in WorkStateHistory. Clients: the Clients section has one file per client (person or company/builder) grouping all its contacts, works, budgets, leads, invoices and simple works. For questions about a client as a whole (history, contact info, what they approved or not, "everything about X"), use get_client_profile. If the user is viewing a Client, call it with that idClient.
+The system logs events of each work as automatic WorkNotes (e.g. "Factura Final #N ENVIADA ... Enviado a: ..."), and status changes in WorkStateHistory. Clients: the Clients section has one file per client (person or company/builder) grouping all its contacts, works, budgets, leads, invoices and simple works. For questions about a client as a whole (history, contact info, what they approved or not, "everything about X"), use get_client_profile. If the user is viewing a Client, call it with that idClient. Refer to a client by its displayName (the Contact used when quoting, e.g. "Alejandro Reyes"); the file's name is usually one of the owners/LLCs.
 
 get_work_details only returns the latest 20 notes: for "when was X first sent / done" questions, query WorkNote with a message "contains" filter ordered by createdAt ascending.
 
