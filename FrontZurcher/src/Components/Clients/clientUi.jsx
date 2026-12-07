@@ -86,12 +86,12 @@ const ACCENT = {
   blue: 'bg-blue-500', green: 'bg-emerald-500', teal: 'bg-teal-600', yellow: 'bg-amber-400', red: 'bg-red-400',
   purple: 'bg-violet-500', indigo: 'bg-indigo-500', orange: 'bg-orange-400', gray: 'bg-slate-400', slate: 'bg-[#445868]',
 };
-export const BoardColumn = ({ title, icon: Icon, count, accent = 'slate', collapsed, onToggle, actions, children, width = 'md:w-80', footer }) => {
+export const BoardColumn = ({ title, hint, icon: Icon, count, accent = 'slate', collapsed, onToggle, actions, children, width = 'md:w-80', footer }) => {
   if (collapsed) {
     return (
       <div
         onClick={onToggle}
-        title={`Mostrar ${title}`}
+        title={hint ? `${title}: ${hint}. Tocá para mostrar` : `Mostrar ${title}`}
         className="shrink-0 w-full md:w-12 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors flex md:flex-col items-center gap-2 px-3 py-2.5 md:px-0 md:py-3 md:self-stretch"
       >
         <FaAngleDoubleRight className="text-slate-500 hidden md:block" />
@@ -121,6 +121,7 @@ export const BoardColumn = ({ title, icon: Icon, count, accent = 'slate', collap
           </button>
         </div>
       </div>
+      {hint && <p className="px-3 -mt-1 pb-2 text-[11px] leading-snug text-slate-500">{hint}</p>}
       <div className="px-2 pb-2 space-y-2 overflow-y-auto flex-1">{children}</div>
       {footer && <div className="px-3 pb-3">{footer}</div>}
     </div>

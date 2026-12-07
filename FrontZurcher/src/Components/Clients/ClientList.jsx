@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   FaUsers, FaSearch, FaSyncAlt, FaBuilding, FaEnvelope, FaPhone, FaMapMarkerAlt, FaColumns, FaList,
-  FaUserPlus, FaFileAlt, FaHardHat, FaWrench, FaTimesCircle, FaFolder,
+  FaUserPlus, FaFileAlt, FaHardHat, FaWrench, FaTimesCircle, FaFolder, FaCheckCircle, FaExpandAlt, FaCompressAlt,
 } from 'react-icons/fa';
 import api from '../../utils/axios';
 import {
@@ -16,13 +16,15 @@ import {
  * (mismo email, teléfono o empresa = mismo cliente).
  */
 
+// Columnas del tablero (cada cliente aparece en una sola, la de su situación principal)
 const STAGES = [
-  { key: 'lead', title: 'Leads abiertos', icon: FaUserPlus, accent: 'purple' },
-  { key: 'pending', title: 'Presupuesto pendiente', icon: FaFileAlt, accent: 'yellow' },
-  { key: 'active', title: 'Obra en curso', icon: FaHardHat, accent: 'blue' },
-  { key: 'maintenance', title: 'Mantenimiento', icon: FaWrench, accent: 'teal' },
-  { key: 'notApproved', title: 'No aprobados', icon: FaTimesCircle, accent: 'red' },
-  { key: 'other', title: 'Cerrados / otros', icon: FaFolder, accent: 'gray' },
+  { key: 'active', title: 'Obra en curso', hint: 'Tienen una obra en marcha', icon: FaHardHat, accent: 'blue' },
+  { key: 'pending', title: 'Presupuesto enviado', hint: 'Esperando que aprueben un presupuesto', icon: FaFileAlt, accent: 'yellow' },
+  { key: 'maintenance', title: 'En mantenimiento', hint: 'Obra terminada, con visitas de mantenimiento', icon: FaWrench, accent: 'teal' },
+  { key: 'done', title: 'Trabajos terminados', hint: 'Ya trabajamos con ellos, nada en curso', icon: FaCheckCircle, accent: 'green' },
+  { key: 'notApproved', title: 'No aprobaron', hint: 'Les cotizamos y no aprobaron', icon: FaTimesCircle, accent: 'red' },
+  { key: 'lead', title: 'Prospectos', hint: 'Consultaron (Notion / web / llamada), todavía sin presupuesto', icon: FaUserPlus, accent: 'purple', collapsedByDefault: true },
+  { key: 'other', title: 'Otros', hint: 'Leads cerrados o perdidos, sin trabajos', icon: FaFolder, accent: 'gray', collapsedByDefault: true },
 ];
 
 const FILTERS = [
@@ -116,7 +118,7 @@ const ClientList = () => {
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const cols = useCollapsed('clients:boardColumns');
+  const cols = useCollapsed('clients:boardColumns:v2'); // v2: columnas nuevas, con prospectos y otros plegados por defecto
 
   const setParams = (changes) => {
     const next = new URLSearchParams(searchParams);
@@ -178,9 +180,9 @@ const ClientList = () => {
           {view === 'board' && board && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               <HeaderStat label="Obra en curso" value={colTotal('active')} />
-              <HeaderStat label="Presup. pendientes" value={colTotal('pending')} />
-              <HeaderStat label="Leads abiertos" value={colTotal('lead')} />
-              <HeaderStat label="Mantenimiento" value={colTotal('maintenance')} />
+              <HeaderStat label="Presupuesto enviado" value={colTotal('pending')} />
+              <HeaderStat label="Clientes con trabajos" value={colTotal('active') + colTotal('maintenance') + colTotal('done')} sub="Obras, invoices o simple works" />
+              <HeaderStat label="Prospectos" value={colTotal('lead')} sub="Sin presupuesto todavía" />
             </div>
           )}
         </div>
@@ -231,6 +233,16 @@ const ClientList = () => {
           <div className="p-16 text-center text-slate-500">Cargando clientes…</div>
         ) : view === 'board' ? (
           /* 🗂️ Tablero */
+          <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="text-xs text-slate-500">
+              Cada cliente aparece en una sola columna, según su situación principal. Tocá el título de una columna para plegarla o desplegarla.
+            </p>
+            <div className="flex gap-2">
+              <button onClick={() => cols.setAll(STAGES.map(s => s.key), false)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-white border border-slate-300 hover:bg-slate-50 shadow-sm"><FaExpandAlt /> Desplegar todo</button>
+              <button onClick={() => cols.setAll(STAGES.map(s => s.key), true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-white border border-slate-300 hover:bg-slate-50 shadow-sm"><FaCompressAlt /> Plegar todo</button>
+            </div>
+          </div>
           <div className="flex flex-col md:flex-row gap-3 md:overflow-x-auto pb-4 md:items-start">
             {STAGES.map(st => {
               const col = board?.columns?.[st.key] || { total: 0, clients: [] };
@@ -241,8 +253,9 @@ const ClientList = () => {
                   icon={st.icon}
                   accent={st.accent}
                   count={col.total}
-                  collapsed={cols.isCollapsed(st.key)}
-                  onToggle={() => cols.toggle(st.key)}
+                  hint={st.hint}
+                  collapsed={cols.isCollapsed(st.key, !!st.collapsedByDefault)}
+                  onToggle={() => cols.toggle(st.key, !!st.collapsedByDefault)}
                   width="md:w-72"
                   footer={col.total > col.clients.length && (
                     <button
@@ -259,6 +272,7 @@ const ClientList = () => {
                 </BoardColumn>
               );
             })}
+          </div>
           </div>
         ) : (
           /* 📋 Lista */

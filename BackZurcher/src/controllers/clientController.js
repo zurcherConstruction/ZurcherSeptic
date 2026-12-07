@@ -11,13 +11,15 @@ const CLOSED_WORK = ['maintenance', 'cancelled', 'finalApproved'];
 const CLOSED_LEAD = ['won', 'lost', 'archived'];
 
 // Etapa principal del cliente (columna del tablero), en orden de prioridad
-const STAGES = ['active', 'pending', 'lead', 'maintenance', 'notApproved', 'other'];
+// done = ya trabajamos con ellos y no hay nada en curso · lead = solo prospecto con lead abierto
+const STAGES = ['active', 'pending', 'maintenance', 'done', 'notApproved', 'lead', 'other'];
 function stageOf(counts) {
   if (counts.worksActive > 0) return 'active';
   if (counts.budgetsPending > 0) return 'pending';
-  if (counts.leadsOpen > 0) return 'lead';
   if (counts.worksMaintenance > 0) return 'maintenance';
-  if (counts.budgetsNotApproved > 0 && counts.works === 0) return 'notApproved';
+  if (counts.works || counts.budgetsApproved || counts.simpleWorks || counts.invoices) return 'done';
+  if (counts.budgetsNotApproved > 0) return 'notApproved';
+  if (counts.leadsOpen > 0) return 'lead';
   return 'other';
 }
 
