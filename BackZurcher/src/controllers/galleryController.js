@@ -1,5 +1,6 @@
 // controllers/galleryController.js
 const { cloudinary } = require('../utils/cloudinaryConfig');
+const { invalidateShowcaseCache } = require('../services/showcaseMedia');
 
 /**
  * Obtener todos los recursos (imágenes y videos) de una carpeta específica en Cloudinary
@@ -224,6 +225,7 @@ const uploadGalleryMedia = async (req, res) => {
     const results = await Promise.all(uploadPromises);
     const successful = results.filter(r => r.success);
     const failed = results.filter(r => !r.success);
+    if (successful.length) invalidateShowcaseCache(); // 🎬 que el portafolio muestre lo nuevo
 
     res.status(200).json({
       success: true,
@@ -260,6 +262,7 @@ const deleteGalleryMedia = async (req, res) => {
     });
 
     if (result.result === 'ok') {
+      invalidateShowcaseCache(); // 🎬 que el portafolio deje de mostrarlo
       res.status(200).json({
         success: true,
         message: 'Recurso eliminado correctamente',

@@ -100,14 +100,46 @@ const checkPermitByPropertyAddress = async (req, res, next) => {
       return res.status(400).json({ error: true, message: "Property address es requerida para la verificación." });
     }
 
-    const permit = await Permit.findOne({
-      where: { propertyAddress },
+    // 🔎 Comparación flexible: sin mayúsculas, comas, puntos ni espacios, y sin la extensión del zip ("33844-" / "33844-1234").
+    // Antes era igualdad exacta y "804 McKay Dr, Haines City, FL 33844-" no encontraba "804 McKay Dr, Haines City, FL 33844".
+    // También unifica abreviaturas de calles: "804 McKay Drive" = "804 McKay Dr".
+    const ABBR = { drive: 'dr', street: 'st', avenue: 'ave', av: 'ave', court: 'ct', circle: 'cir', road: 'rd', lane: 'ln', boulevard: 'blvd', place: 'pl', terrace: 'ter', parkway: 'pkwy', highway: 'hwy', trail: 'trl', way: 'wy', north: 'n', south: 's', east: 'e', west: 'w', florida: 'fl' };
+    const norm = (s) => String(s || '').toLowerCase()
+      .replace(/(\d{5})-\d{0,4}\s*$/, '$1')
+      .replace(/[a-z]+/g, (w) => ABBR[w] || w)
+      .replace(/[^a-z0-9]/g, '');
+    const fullKey = norm(propertyAddress);
+    const streetKey = norm(String(propertyAddress).split(',')[0]); // "804 McKay Dr" (número + calle)
+    const houseNumber = (String(propertyAddress).match(/^\s*(\d+)/) || [])[1];
+
+    // Candidatos: mismo número de casa (o la dirección completa si no empieza con número); la comparación fina se hace acá
+    const candidates = fullKey ? await Permit.findAll({
+      where: houseNumber
+        ? conn.literal(`"Permit"."propertyAddress" ~ ${conn.escape(`^\\s*${houseNumber}\\D`)}`)
+        : { propertyAddress },
       include: [{
         model: Budget,
         as: 'Budgets', // Asegúrate que el alias 'Budgets' esté definido en tu asociación Permit-Budget
         attributes: ['idBudget'], // Solo necesitamos saber si existe alguno
-      }]
+      }],
+      limit: 200,
+    }) : [];
+    const matches = candidates.filter(p => {
+      const key = norm(p.propertyAddress);
+      if (key === fullKey) return true;
+      // Misma calle y número (cuando las dos direcciones tienen comas: "804 McKay Dr, ...") y sin zip distinto
+      const zipOf = (s) => (String(s).match(/\b(\d{5})(?:-\d{0,4})?\s*$/) || [])[1];
+      const zipA = zipOf(propertyAddress);
+      const zipB = zipOf(p.propertyAddress);
+      return String(propertyAddress).includes(',') && String(p.propertyAddress).includes(',') && streetKey.length >= 6
+        && norm(String(p.propertyAddress).split(',')[0]) === streetKey
+        && !(zipA && zipB && zipA !== zipB);
     });
+    // Preferir el que tiene presupuestos, después la coincidencia completa
+    const permit = matches.sort((a, b) =>
+      ((b.Budgets?.length ? 1 : 0) - (a.Budgets?.length ? 1 : 0)) ||
+      ((norm(b.propertyAddress) === fullKey ? 1 : 0) - (norm(a.propertyAddress) === fullKey ? 1 : 0))
+    )[0];
 
     if (!permit) {
       return res.status(200).json({ exists: false, permit: null, hasBudget: false });

@@ -2,6 +2,21 @@ const { Staff, MarketingCampaign } = require('../data');
 const { getMarketingRecipients, getSuppressedEmails, getSubscriberIdsByEmail, syncSystemContactsToNewsletter, normalizeEmail } = require('../services/contactLists');
 const { Op } = require('sequelize');
 const nodemailer = require('nodemailer');
+const { createShowcaseLink, showcaseLinkUrl, PUBLIC_SITE } = require('./showcaseController');
+
+// 🔘 Botón del email: texto y destino elegibles. 'showcase' = portafolio /our-work con un enlace
+// propio de la campaña (cuenta cuántas veces lo abren).
+const DEFAULT_CTA = { ctaText: 'Visit Our Website', ctaUrl: PUBLIC_SITE };
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const cleanCta = (body = {}) => {
+  if (body.ctaHidden === true) return { ctaText: null, ctaUrl: null };
+  const text = String(body.ctaText || '').trim().slice(0, 60);
+  const url = String(body.ctaUrl || '').trim().slice(0, 500);
+  return {
+    ctaText: text || DEFAULT_CTA.ctaText,
+    ctaUrl: /^https?:\/\//i.test(url) ? url : DEFAULT_CTA.ctaUrl,
+  };
+};
 
 class CompanyEmailController {
   /**
@@ -76,6 +91,19 @@ class CompanyEmailController {
 
       console.log(`✅ ${finalRecipients.length} destinatarios después de filtrar`);
 
+      // 🔘 Botón del email. Si va al portafolio, se crea el enlace de la campaña para contar visitas.
+      let cta = cleanCta(req.body);
+      let showcaseLinkCode = null;
+      if (req.body.ctaTarget === 'showcase') {
+        const link = await createShowcaseLink({
+          recipientName: `Email: ${campaignName || subject}`,
+          isCampaign: true,
+          staff: req.staff || req.user,
+        });
+        showcaseLinkCode = link.code;
+        cta = { ctaText: String(req.body.ctaText || '').trim().slice(0, 60) || 'See Our Work', ctaUrl: showcaseLinkUrl(link) };
+      }
+
       // Crear registro de campaña
       const campaign = await MarketingCampaign.create({
         subject,
@@ -85,6 +113,8 @@ class CompanyEmailController {
           emailTitle: emailTitle ?? 'Special Message',
           titleColor: titleColor || '#1a3a5c',
           titleFont: titleFont || 'Playfair Display',
+          ...cta,
+          showcaseLinkCode,
         },
         recipientCount: finalRecipients.length,
         uniqueEmails: finalRecipients.map(r => r.email),
@@ -104,7 +134,8 @@ class CompanyEmailController {
         imageUrl || null,
         emailTitle ?? 'Special Message',
         titleColor || '#1a3a5c',
-        titleFont || 'Playfair Display'
+        titleFont || 'Playfair Display',
+        { cta }
       );
 
       res.json({
@@ -133,7 +164,7 @@ class CompanyEmailController {
    *
    * retry = true: reenvío de los fallidos de una campaña existente (suma a los enviados)
    */
-  async _sendCampaignEmails(campaignId, recipients, subject, message, imageUrl, emailTitle, titleColor, titleFont, { retry = false } = {}) {
+  async _sendCampaignEmails(campaignId, recipients, subject, message, imageUrl, emailTitle, titleColor, titleFont, { retry = false, cta = DEFAULT_CTA } = {}) {
     const SEND_DELAY_MS = 1500;                       // ~40 emails por minuto
     const BACKOFF_MS = [60 * 1000, 3 * 60 * 1000, 10 * 60 * 1000];
     const isTemporary = (err) => {
@@ -182,7 +213,7 @@ class CompanyEmailController {
       const id = unsubscribeIds.get(normalizeEmail(email));
       return id ? `${apiUrl}/newsletter/public-unsubscribe/${id}` : 'mailto:admin@zurcherseptic.com?subject=Unsubscribe';
     };
-    const htmlContent = this._buildEmailHTML(message, imageUrl, emailTitle, titleColor, titleFont);
+    const htmlContent = this._buildEmailHTML(message, imageUrl, emailTitle, titleColor, titleFont, cta);
     const saveProgress = (extra = {}) => MarketingCampaign.update(
       { sentCount, failedCount: failedEmails.length, failedEmails: failedEmails.length ? failedEmails : null, ...extra },
       { where: { id: campaignId } },
@@ -275,6 +306,10 @@ class CompanyEmailController {
         emailTitle: body.emailTitle ?? saved.emailTitle ?? 'Special Message',
         titleColor: body.titleColor || saved.titleColor || '#1a3a5c',
         titleFont: body.titleFont || saved.titleFont || 'Playfair Display',
+        // El botón se reenvía igual que en el envío original (campañas viejas: el de siempre)
+        ctaText: 'ctaText' in saved ? saved.ctaText : DEFAULT_CTA.ctaText,
+        ctaUrl: 'ctaUrl' in saved ? saved.ctaUrl : DEFAULT_CTA.ctaUrl,
+        showcaseLinkCode: saved.showcaseLinkCode || null,
       };
       const imageUrl = body.imageUrl !== undefined ? (body.imageUrl || null) : campaign.imageUrl;
       await campaign.update({ status: 'sending', failedCount: 0, failedEmails: null, completedAt: null, design, imageUrl });
@@ -282,7 +317,7 @@ class CompanyEmailController {
       this._sendCampaignEmails(
         campaign.id, recipients, campaign.subject, campaign.message, imageUrl,
         design.emailTitle, design.titleColor, design.titleFont,
-        { retry: true },
+        { retry: true, cta: { ctaText: design.ctaText, ctaUrl: design.ctaUrl } },
       );
 
       res.json({ success: true, message: `Reintentando ${recipients.length} emails. Tarda ~${Math.ceil(recipients.length * 1.5 / 60)} min.` });
@@ -295,7 +330,7 @@ class CompanyEmailController {
   /**
    * 🎨 Construir HTML del email con imagen y mensaje
    */
-  _buildEmailHTML(message, imageUrl, emailTitle = 'Special Message', titleColor = '#1a3a5c', titleFont = 'Playfair Display') {
+  _buildEmailHTML(message, imageUrl, emailTitle = 'Special Message', titleColor = '#1a3a5c', titleFont = 'Playfair Display', cta = DEFAULT_CTA) {
     // Construir URL de Google Fonts dinámicamente para la fuente seleccionada
     const fontUrl = `https://fonts.googleapis.com/css2?family=${titleFont.replace(/ /g, '+')}:wght@700&family=Open+Sans:wght@400;600&display=swap`;
     
@@ -367,19 +402,19 @@ class CompanyEmailController {
                       ` : ''}
                       
                       <!-- CTA Button -->
-                      <tr>
+                      ${cta?.ctaText && cta?.ctaUrl ? `<tr>
                         <td align="center" style="padding: 30px 0;">
                           <table border="0" cellpadding="0" cellspacing="0">
                             <tr>
                               <td align="center" style="background-color: #1a3a5c; border-radius: 8px;">
-                                <a href="https://www.zurcherseptic.com" target="_blank" style="font-family: 'Open Sans', Arial, sans-serif; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none; padding: 14px 36px; display: inline-block;">
-                                  Visit Our Website
+                                <a href="${escapeHtml(cta.ctaUrl)}" target="_blank" style="font-family: 'Open Sans', Arial, sans-serif; font-size: 16px; font-weight: 600; color: #ffffff; text-decoration: none; padding: 14px 36px; display: inline-block;">
+                                  ${escapeHtml(cta.ctaText)}
                                 </a>
                               </td>
                             </tr>
                           </table>
                         </td>
-                      </tr>
+                      </tr>` : ''}
                       
                     </table>
                   </td>

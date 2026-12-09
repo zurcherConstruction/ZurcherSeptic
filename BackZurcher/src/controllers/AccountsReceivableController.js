@@ -816,16 +816,19 @@ const AccountsReceivableController = {
   async markCommissionAsPaid(req, res) {
     try {
       const { budgetId } = req.params;
-      const { 
-        paid, 
-        paidDate, 
+      // Llega como multipart: "false" es un string (truthy), hay que convertirlo
+      const paid = req.body.paid === true || req.body.paid === 'true';
+      const {
+        paidDate,
         paymentMethod, 
         paymentDetails, 
-        notes 
+        notes
       } = req.body;
+      // 🚽 La comisión no se paga con plata: se descuenta de lo que el empleado de la Desagotadora le debe a la empresa
+      const pumpOutCompensation = req.body.pumpOutCompensation === true || req.body.pumpOutCompensation === 'true';
 
       // ✅ Validaciones
-      if (!paymentMethod && paid) {
+      if (!paymentMethod && paid && !pumpOutCompensation) {
         return res.status(400).json({
           error: true,
           message: '⚠️ El método de pago es obligatorio para marcar como pagada'
@@ -894,6 +897,11 @@ const AccountsReceivableController = {
         // Crear el Expense con fecha como string YYYY-MM-DD
         const expenseDate = paidDate || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
 
+        if (pumpOutCompensation) {
+          expenseNotes += ' · 🚽 Descontada de la deuda del empleado de la Desagotadora (no salió plata)';
+          if (notes) expenseNotes += ` · ${notes}`;
+        }
+
         createdExpense = await Expense.create({
           date: expenseDate,
           amount: commissionAmount,
@@ -901,15 +909,16 @@ const AccountsReceivableController = {
           notes: expenseNotes,
           workId: budget.Work.idWork,
           staffId: req.user?.id || null, // ✅ Usuario que paga la comisión (no el vendedor)
-          paymentMethod,
-          paymentDetails: paymentDetails || null,
+          paymentMethod: pumpOutCompensation ? null : paymentMethod,
+          paymentDetails: pumpOutCompensation ? 'Compensada en la liquidación de la Desagotadora' : (paymentDetails || null),
           verified: false, // Requiere verificación de finanzas
           paymentStatus: 'paid', // Ya se pagó
-          vendor: vendor
+          vendor: vendor,
+          isPumpOut: pumpOutCompensation, // 🚽 cuenta como comisión a favor del empleado en el saldo de la Desagotadora
         });
 
-        // 🏦 Crear BankTransaction si paymentMethod es cuenta bancaria
-        const isBankPayment = ['Chase Bank', 'Proyecto Septic BOFA'].includes(paymentMethod);
+        // 🏦 Crear BankTransaction si paymentMethod es cuenta bancaria (nunca si se compensó con la Desagotadora)
+        const isBankPayment = !pumpOutCompensation && ['Chase Bank', 'Proyecto Septic BOFA'].includes(paymentMethod);
         if (isBankPayment) {
           try {
             await createWithdrawalTransaction({

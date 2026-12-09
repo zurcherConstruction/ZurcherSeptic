@@ -82,6 +82,7 @@ router.use('/signnow', signNowRoutes);
 router.use('/contact', contactRoutes); // Ruta pública para formulario de contacto
 router.use('/public-ai', require('./publicAiRoutes')); // 🌐 Chat público de la landing (asistente para clientes)
 router.use('/gallery', galleryRoutes); // 🆕 Galería de trabajos (público)
+router.use('/showcase', require('./showcaseRoutes')); // 🎬 Portafolio para ventas /our-work (público; la administración valida el token adentro)
 router.use('/docusign', docusignRoutes); // 🆕 OAuth de DocuSign (público, sin auth)
 
 // 🆕 RUTAS PÚBLICAS DE BUDGETS (antes del verifyToken)
