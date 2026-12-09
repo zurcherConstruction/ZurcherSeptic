@@ -31,6 +31,8 @@ import MonthlyInstallations from "./Components/MonthlyInstallations"; // 🆕 Vi
 import CompletedInstallations from "./Components/CompletedInstallations"; // 🆕 Vista de instalaciones completadas (ok final)
 import SalesIndicators from "./Components/SalesIndicators"; // 🆕 Indicadores mensuales de ventas
 import PumpOutProfit from "./Components/PumpOutProfit"; // 🚽 Ganancia mensual de la Desagotadora
+import ShowcasePage from "./Components/Showcase/ShowcasePage"; // 🎬 Portafolio público para ventas
+import ShowcaseAdmin from "./Components/Showcase/ShowcaseAdmin"; // 🎬 Panel del portafolio
 import ClientList from "./Components/Clients/ClientList"; // 👥 Clientes
 import ClientDetail from "./Components/Clients/ClientDetail"; // 👥 Ficha del cliente
 import StaffAttendance from "./Components/StaffAttendance"; // 🆕 Vista de asistencia del personal
@@ -203,7 +205,8 @@ function App() {
   const isInvoicePublicRoute = location.pathname.startsWith("/invoice/");
   const isMaintenanceResponseRoute = location.pathname.startsWith("/maintenance-confirm/") || location.pathname.startsWith("/maintenance-reject/") || location.pathname.startsWith("/maintenance-reschedule");
   const isMaintenanceContractSignRoute = location.pathname.startsWith("/sign-maintenance/");
-  const isPublicLandingRoute = publicLandingRoutes.includes(location.pathname) || isBudgetReviewRoute || isClientPortalRoute || isSimpleWorkApproveRoute || isInvoicePublicRoute || isMaintenanceResponseRoute || isMaintenanceContractSignRoute;
+  const isShowcaseRoute = location.pathname === "/our-work" || location.pathname.startsWith("/our-work/"); // 🎬 Portafolio para clientes
+  const isPublicLandingRoute = publicLandingRoutes.includes(location.pathname) || isBudgetReviewRoute || isClientPortalRoute || isSimpleWorkApproveRoute || isInvoicePublicRoute || isMaintenanceResponseRoute || isMaintenanceContractSignRoute || isShowcaseRoute;
 
   // Determinar si mostrar header y sidebar
   const shouldShowLayout = isAuthenticated && !isPublicLandingRoute;
@@ -231,6 +234,8 @@ function App() {
               <Route path="/services/drainfield" element={<DrainFieldPage />} />
               <Route path="/installation" element={<InstallationPage />} />
               <Route path="/gallery" element={<GalleryPage />} />
+              <Route path="/our-work" element={<ShowcasePage />} />
+              <Route path="/our-work/:code" element={<ShowcasePage />} />
               <Route path="/maintenance-services" element={<MaintenancePage />} />
               <Route path="/repairs" element={<RepairsPage />} />
               <Route path="/contact" element={<ContactPage />} />
@@ -901,6 +906,16 @@ function App() {
                 element={
                   <PrivateRoute allowedRoles={["owner", "admin", "recept", "finance", "finance-viewer"]}>
                     <ClientDetail />
+                  </PrivateRoute>
+                }
+              />
+
+              {/* 🎬 Portafolio para ventas: enlaces para clientes, proyectos y videos */}
+              <Route
+                path="/showcase-admin"
+                element={
+                  <PrivateRoute allowedRoles={["owner", "admin", "recept", "sales_rep"]}>
+                    <ShowcaseAdmin />
                   </PrivateRoute>
                 }
               />

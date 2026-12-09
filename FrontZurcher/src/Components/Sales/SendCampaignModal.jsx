@@ -83,8 +83,25 @@ const SendCampaignModal = ({ onClose, onSent }) => {
     message: DEFAULT_MESSAGE,
     campaignType: 'holiday',
     titleColor: '#1a3a5c',
-    titleFont: 'Playfair Display'
+    titleFont: 'Playfair Display',
+    // 🔘 Botón del email: website | showcase (portafolio, cuenta visitas) | custom | none
+    ctaTarget: 'website',
+    ctaText: 'Visit Our Website',
+    ctaUrl: ''
   });
+
+  const CTA_OPTIONS = {
+    website: { label: 'Nuestra página web', text: 'Visit Our Website' },
+    showcase: { label: 'Nuestros trabajos (portafolio) — cuenta cuántos lo abren', text: 'See Our Work' },
+    custom: { label: 'Otro enlace', text: 'Learn More' },
+    none: { label: 'Sin botón', text: '' },
+  };
+  const setCtaTarget = (target) => setFormData(prev => ({
+    ...prev,
+    ctaTarget: target,
+    // Si el texto era el sugerido de otra opción, se cambia por el de esta
+    ctaText: Object.values(CTA_OPTIONS).some(o => o.text === prev.ctaText) || !prev.ctaText ? CTA_OPTIONS[target].text : prev.ctaText,
+  }));
 
   const [error, setError] = useState('');
   const [sendProgress, setSendProgress] = useState(0);
@@ -238,14 +255,29 @@ const SendCampaignModal = ({ onClose, onSent }) => {
       return;
     }
 
+    if (formData.ctaTarget === 'custom' && !/^https?:\/\/\S+\.\S+/i.test(formData.ctaUrl.trim())) {
+      setError('El enlace del botón tiene que empezar con https://');
+      return;
+    }
+    if (formData.ctaTarget !== 'none' && !formData.ctaText.trim()) {
+      setError('Escribí el texto del botón o elegí "Sin botón"');
+      return;
+    }
+
     setStep(3); // Ir a paso de envío
     setLoading(true);
 
     try {
       const imageUrl = getCurrentImage();
 
+      const { ctaTarget, ctaText, ctaUrl, ...design } = formData;
       const campaignPayload = {
-        ...formData,
+        ...design,
+        // 🔘 Botón: el portafolio lo arma el servidor (con un enlace propio de la campaña para contar visitas)
+        ctaTarget,
+        ctaHidden: ctaTarget === 'none',
+        ctaText,
+        ctaUrl: ctaTarget === 'custom' ? ctaUrl : 'https://www.zurcherseptic.com',
         imageUrl,
         recipients: finalRecipients,
         excludedEmails: Array.from(excludedEmails)
@@ -637,6 +669,40 @@ const SendCampaignModal = ({ onClose, onSent }) => {
                 </p>
               </div>
 
+              {/* 🔘 Botón del email */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Botón del email</label>
+                <div className="space-y-1.5">
+                  {Object.entries(CTA_OPTIONS).map(([key, opt]) => (
+                    <label key={key} className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer text-sm ${formData.ctaTarget === key ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'}`}>
+                      <input type="radio" name="ctaTarget" checked={formData.ctaTarget === key} onChange={() => setCtaTarget(key)} />
+                      {opt.label}
+                    </label>
+                  ))}
+                </div>
+                {formData.ctaTarget !== 'none' && (
+                  <div className="grid md:grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <span className="block text-xs text-gray-500 mb-1">Texto del botón (en inglés)</span>
+                      <input name="ctaText" value={formData.ctaText} onChange={handleChange} maxLength={60}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    {formData.ctaTarget === 'custom' && (
+                      <div>
+                        <span className="block text-xs text-gray-500 mb-1">Enlace (empieza con https://)</span>
+                        <input name="ctaUrl" value={formData.ctaUrl} onChange={handleChange} placeholder="https://"
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {formData.ctaTarget === 'showcase' && (
+                  <p className="text-xs text-gray-500 mt-2">
+                    🎬 El botón lleva a la página de nuestros trabajos. Se crea un enlace para esta campaña: en <strong>Work Portfolio</strong> vas a ver cuántas veces lo abrieron.
+                  </p>
+                )}
+              </div>
+
               {/* Image Selection */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-3">
@@ -855,11 +921,13 @@ const SendCampaignModal = ({ onClose, onSent }) => {
                       )}
 
                       {/* CTA Button */}
-                      <div className="text-center mt-8">
-                        <button className="bg-gradient-to-r from-[#1a3a5c] to-[#2563a8] text-white px-8 py-3 rounded-lg font-semibold text-sm shadow-md">
-                          Visit Our Website
-                        </button>
-                      </div>
+                      {formData.ctaTarget !== 'none' && formData.ctaText && (
+                        <div className="text-center mt-8">
+                          <button className="bg-gradient-to-r from-[#1a3a5c] to-[#2563a8] text-white px-8 py-3 rounded-lg font-semibold text-sm shadow-md">
+                            {formData.ctaText}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Footer */}

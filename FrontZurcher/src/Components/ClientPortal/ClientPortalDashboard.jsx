@@ -755,9 +755,10 @@ const ClientPortalDashboard = () => {
   return (
     <>
       <SEOHelmet 
-        title={`Portal del Cliente - ${clientInfo?.name || 'Zurcher Septic'}`}
-        description="Portal privado para seguimiento de proyectos de sistemas sépticos"
+        title={`Client Portal - ${clientInfo?.name || 'Zurcher Septic'}`}
+        description="Private portal to follow your septic system project with Zurcher Septic"
         canonicalUrl={`https://zurcherseptic.com/client-portal/${token}`}
+        robots="noindex, nofollow"
       />
       
       {/* Background with Watermark Logo */}
@@ -1608,7 +1609,7 @@ const ClientPortalDashboard = () => {
                 </div>
                 <div className="text-xs text-slate-500 border-t border-slate-200 pt-4">
                   <p>&copy; {new Date().getFullYear()} Zurcher Septic Services. All rights reserved.</p>
-                  <p className="mt-1">Licensed & Insured | Serving South Florida</p>
+                  <p className="mt-1">Licensed & Insured | Serving Southwest Florida</p>
                 </div>
               </div>
             </div>

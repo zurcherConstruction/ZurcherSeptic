@@ -72,6 +72,7 @@ const BarraLateral = () => {
       items: [
         { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
         { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
+        { name: "Work Portfolio", path: "/showcase-admin", icon: FaImage }, // 🎬 Portafolio para mandar a clientes
         { name: "Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
         { name: "Sales Indicators", path: "/sales-indicators", icon: FaChartPie },
       ],
@@ -202,6 +203,7 @@ const BarraLateral = () => {
           items: [
             { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
             { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
+            { name: "Work Portfolio", path: "/showcase-admin", icon: FaImage }, // 🎬 Portafolio para mandar a clientes
             { name: "Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
           ],
         },
@@ -313,6 +315,7 @@ const BarraLateral = () => {
           items: [
             { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
             { name: "Clients", path: "/clients", icon: FaUsers }, // 👥 Fichas de clientes
+            { name: "Work Portfolio", path: "/showcase-admin", icon: FaImage }, // 🎬 Portafolio para mandar a clientes
             { name: "My Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
           ],
         },
@@ -497,6 +500,7 @@ const BarraLateral = () => {
           color: "text-indigo-400",
           items: [
             { name: "Sales Leads", path: "/sales-leads", icon: FaUserPlus },
+            { name: "Work Portfolio", path: "/showcase-admin", icon: FaImage }, // 🎬 Portafolio para mandar a clientes
             { name: "My Sales Dashboard", path: "/sales-dashboard", icon: FaChartBar },
           ],
         },

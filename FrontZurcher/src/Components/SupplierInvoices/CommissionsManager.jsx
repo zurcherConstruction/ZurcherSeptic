@@ -18,6 +18,9 @@ const CommissionsManager = () => {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentDetails, setPaymentDetails] = useState('');
   const [uploadingPayment, setUploadingPayment] = useState(false);
+  // 🚽 Comisión del empleado de la Desagotadora: no se paga con plata, se descuenta de lo que le debe a la empresa
+  const [pumpOutCompensation, setPumpOutCompensation] = useState(false);
+  const [compensationDate, setCompensationDate] = useState('');
   const [commissionsData, setCommissionsData] = useState({
     summary: {},
     bySalesRep: [],
@@ -69,12 +72,18 @@ const CommissionsManager = () => {
     setPaymentNotes('');
     setPaymentMethod('');
     setPaymentDetails('');
+    setPumpOutCompensation(false);
+    setCompensationDate('');
   };
 
   const handleSubmitPayment = async (e) => {
     e.preventDefault();
 
-    if (!selectedCommission.currentStatus && (!paymentFile || !paymentMethod)) {
+    if (!selectedCommission.currentStatus && pumpOutCompensation && !compensationDate) {
+      alert('Indicá la fecha en que se descontó la comisión');
+      return;
+    }
+    if (!selectedCommission.currentStatus && !pumpOutCompensation && (!paymentFile || !paymentMethod)) {
       alert('Por favor completa todos los campos requeridos');
       return;
     }
@@ -90,9 +99,14 @@ const CommissionsManager = () => {
       // Usar fecha local sin conversión UTC (evita restar un día)
       const today = new Date();
       const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      formData.append('paidDate', localDate);
+      formData.append('paidDate', newStatus && pumpOutCompensation ? compensationDate : localDate);
 
-      if (newStatus) {
+      if (newStatus && pumpOutCompensation) {
+        // 🚽 Se descuenta de la deuda del empleado de la Desagotadora (no sale plata, no hay método de pago)
+        formData.append('pumpOutCompensation', 'true');
+        if (paymentNotes) formData.append('notes', paymentNotes);
+        if (paymentFile) formData.append('file', paymentFile);
+      } else if (newStatus) {
         // Solo para marcar como pagada
         formData.append('paymentMethod', paymentMethod);
         if (paymentDetails) formData.append('paymentDetails', paymentDetails);
@@ -628,8 +642,44 @@ const CommissionsManager = () => {
                 </div>
               </div>
 
-              {/* File Upload - Only required when marking as paid */}
+              {/* 🚽 Comisión compensada con la deuda del empleado de la Desagotadora */}
               {!selectedCommission.currentStatus && (
+                <div className={`rounded-lg border p-4 ${pumpOutCompensation ? 'border-cyan-500 bg-cyan-50' : 'border-gray-200 bg-white'}`}>
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pumpOutCompensation}
+                      onChange={(e) => setPumpOutCompensation(e.target.checked)}
+                      className="mt-1 h-4 w-4"
+                    />
+                    <span>
+                      <span className="block text-sm font-semibold text-gray-800">🚽 Se descuenta de la deuda del empleado de la Desagotadora</span>
+                      <span className="block text-xs text-gray-600 mt-0.5">
+                        No sale plata: la comisión queda como gasto de esta obra y se le resta a lo que el empleado le debe a la empresa.
+                        No pide método de pago ni crea movimiento bancario.
+                      </span>
+                    </span>
+                  </label>
+                  {pumpOutCompensation && (
+                    <div className="mt-3">
+                      <label className="block text-sm font-semibold text-gray-700 mb-1">Fecha en que se descontó <span className="text-red-500">*</span></label>
+                      <input
+                        type="date"
+                        value={compensationDate}
+                        onChange={(e) => setCompensationDate(e.target.value)}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white"
+                      />
+                      <p className="mt-1 text-xs text-gray-600">
+                        Usá una fecha del mes de la liquidación donde se descontó (ej. noviembre). Si ese mes ya tiene la liquidación con saldo cargado,
+                        el saldo no cambia (ya la incluye) y la comisión queda registrada como gasto de la obra.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* File Upload - Only required when marking as paid */}
+              {!selectedCommission.currentStatus && !pumpOutCompensation && (
                 <div>
                   <label className="flex items-center text-sm font-semibold text-gray-700 mb-2">
                     <svg className="w-5 h-5 mr-2 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -659,7 +709,7 @@ const CommissionsManager = () => {
               )}
 
               {/* Payment Method - Only required when marking as paid */}
-              {!selectedCommission.currentStatus && (
+              {!selectedCommission.currentStatus && !pumpOutCompensation && (
                 <div>
                   <label className="flex items-center text-sm font-semibold text-gray-700 mb-2">
                     <svg className="w-5 h-5 mr-2 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -755,7 +805,7 @@ const CommissionsManager = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={uploadingPayment || (!selectedCommission.currentStatus && (!paymentFile || !paymentMethod))}
+                  disabled={uploadingPayment || (!selectedCommission.currentStatus && (pumpOutCompensation ? !compensationDate : (!paymentFile || !paymentMethod)))}
                   className={`flex-1 px-6 py-3 rounded-lg font-medium text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                     selectedCommission.currentStatus
                       ? 'bg-red-500 hover:bg-red-600'

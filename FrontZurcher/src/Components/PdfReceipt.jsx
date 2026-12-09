@@ -615,7 +615,7 @@ const PdfReceipt = () => {
           toast.dismiss(loadingToastId);
           Swal.fire({
             title: 'Permiso Existente',
-            text: `Ya existe un permiso para "${formData.propertyAddress}" y tiene presupuestos asociados. No se puede crear uno nuevo ni proceder.`,
+            text: `Ya existe un permiso para esta dirección y tiene presupuestos asociados: "${existingPermitCheck.permit?.propertyAddress || formData.propertyAddress}" (Permit # ${existingPermitCheck.permit?.permitNumber || 's/n'}). No se puede crear uno nuevo ni proceder.`,
             icon: 'info'
           });
           return; // Detener el proceso
@@ -624,7 +624,7 @@ const PdfReceipt = () => {
           toast.dismiss(loadingToastId);
           const continueWithExisting = await Swal.fire({
             title: 'Permiso Existente Sin Presupuesto',
-            text: `Ya existe un permiso para "${formData.propertyAddress}" pero no tiene presupuestos. ¿Deseas continuar para crear un presupuesto con este permiso?`,
+            text: `Ya existe un permiso para esta dirección pero no tiene presupuestos: "${existingPermitCheck.permit?.propertyAddress || formData.propertyAddress}" (Permit # ${existingPermitCheck.permit?.permitNumber || 's/n'}). ¿Deseas continuar para crear un presupuesto con este permiso?`,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Sí, continuar',
