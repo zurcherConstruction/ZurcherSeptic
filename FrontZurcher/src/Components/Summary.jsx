@@ -204,12 +204,15 @@ const Summary = () => {
 
   const fetchSimpleWorks = async () => {
     try {
-      const response = await api.get('/simple-works?limit=1000');
-      const list = Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response?.data?.simpleWorks)
-          ? response.data.simpleWorks
-          : [];
+      const response = await api.get('/simple-works?status=all&limit=1000');
+      const body = response?.data;
+      const list = Array.isArray(body)
+        ? body
+        : Array.isArray(body?.data)          // formato actual: { success, data: [...], pagination }
+          ? body.data
+          : Array.isArray(body?.simpleWorks)
+            ? body.simpleWorks
+            : [];
       setSimpleWorks(list);
     } catch (error) {
       console.error('Error al cargar simple works:', error);
