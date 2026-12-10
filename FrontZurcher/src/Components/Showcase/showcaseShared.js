@@ -11,6 +11,10 @@ export const CATEGORIES = [
   { key: 'replacement', en: 'Replacements', es: 'Reemplazo' },
   { key: 'commercial', en: 'Commercial', es: 'Comercial' },
   { key: 'maintenance', en: 'Maintenance', es: 'Mantenimiento' },
+  { key: 'repair', en: 'Repairs', es: 'Reparaciones' },
+  { key: 'pumping', en: 'Septic Pumping', es: 'Desagote (desagotadora)' },
+  { key: 'filtration', en: 'Water Filtration', es: 'Filtros de agua' },
+  { key: 'pumps', en: 'Pumps', es: 'Bombas (agua / efluente)' },
   { key: 'other', en: 'Other Projects', es: 'Otro' },
 ];
 export const CATEGORY_EN = Object.fromEntries(CATEGORIES.map(c => [c.key, c.en]));

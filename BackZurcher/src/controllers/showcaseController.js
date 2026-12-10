@@ -1,10 +1,14 @@
 // 🎬 Portafolio para ventas: página pública /our-work con fotos y videos de los trabajos,
 // y enlaces personales (/our-work/:code) que se le mandan a cada cliente.
 const crypto = require('crypto');
+const { QueryTypes } = require('sequelize');
 const { ShowcaseItem, ShowcaseLink, ShowcaseProject, Image, conn } = require('../data');
 const { getShowcaseMedia, photoVariants } = require('../services/showcaseMedia');
 
-const CATEGORIES = ['atu', 'conventional', 'drainfield', 'replacement', 'commercial', 'maintenance', 'other'];
+const CATEGORIES = [
+  'atu', 'conventional', 'drainfield', 'replacement', 'commercial', 'maintenance',
+  'repair', 'pumping', 'filtration', 'pumps', 'other',
+];
 const cleanCategory = (c) => (CATEGORIES.includes(c) ? c : null);
 const cleanText = (s, max) => {
   const t = String(s ?? '').trim();
@@ -86,16 +90,41 @@ const withMeta = async (media) => {
 const byShowcaseOrder = (a, b) =>
   (b.featured - a.featured) || (new Date(b.createdAt) - new Date(a.createdAt));
 
+// Números de la empresa para el portafolio (no solo los proyectos cargados acá).
+// Sistemas instalados = obras que ya pasaron la instalación (no pendientes, en curso ni canceladas).
+const INSTALLED_STATUSES = [
+  'installed', 'firstInspectionPending', 'approvedInspection', 'rejectedInspection', 'coverPending',
+  'covered', 'invoiceFinal', 'paymentReceived', 'finalInspectionPending', 'finalApproved', 'finalRejected', 'maintenance',
+];
+let statsCache = { at: 0, value: null };
+const getCompanyStats = async () => {
+  if (statsCache.value && Date.now() - statsCache.at < 60 * 60 * 1000) return statsCache.value;
+  const [row] = await conn.query(
+    `SELECT COUNT(*)::int AS installed FROM "Works" WHERE status::text IN (:statuses)`,
+    { replacements: { statuses: INSTALLED_STATUSES }, type: QueryTypes.SELECT },
+  );
+  const installed = row?.installed || 0;
+  // Redondeo hacia abajo para mostrar "120+" en vez de "127"
+  const step = installed >= 100 ? 10 : 5;
+  const value = { systemsInstalled: installed, systemsInstalledRounded: installed >= 20 ? Math.floor(installed / step) * step : installed };
+  statsCache = { at: Date.now(), value };
+  return value;
+};
+
 /** GET /showcase (público) */
 const getShowcase = async (req, res) => {
   try {
-    const [media, projects] = await Promise.all([
+    const [media, projects, stats] = await Promise.all([
       // Si Cloudinary falla, los proyectos se muestran igual
       getShowcaseMedia().catch((err) => {
         console.warn(`⚠️ Portafolio: sin videos de la galería (${err.message || err.error?.message})`);
         return [];
       }),
       ShowcaseProject.findAll({ where: { hidden: false }, order: [['featured', 'DESC'], ['updatedAt', 'DESC']] }),
+      getCompanyStats().catch((err) => {
+        console.warn(`⚠️ Portafolio: sin estadísticas (${err.message})`);
+        return null;
+      }),
     ]);
     const items = (await withMeta(media))
       .filter(i => !i.hidden)
@@ -106,6 +135,7 @@ const getShowcase = async (req, res) => {
       success: true,
       items,
       projects: projects.map(publicProject).filter(p => p.photos.length),
+      stats: stats ? { systemsInstalled: stats.systemsInstalledRounded } : null,
     });
   } catch (error) {
     console.error('❌ Portafolio: error listando fotos y videos:', error);
