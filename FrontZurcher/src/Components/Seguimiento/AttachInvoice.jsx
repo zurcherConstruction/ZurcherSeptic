@@ -28,7 +28,10 @@ import { PAYMENT_METHODS_GROUPED, INCOME_TYPES, EXPENSE_TYPES } from "../../util
 const incomeTypes = INCOME_TYPES.filter(type =>
   type !== 'Factura Pago Inicial Budget'
 );
-const expenseTypes = EXPENSE_TYPES;
+// "Comisión Vendedor": las comisiones normales se pagan desde CommissionsManager; acá queda solo
+// para owner/admin/finance (comisiones de la Desagotadora o de presupuestos sin comisión marcada)
+const expenseTypes = [...EXPENSE_TYPES, 'Comisión Vendedor'];
+const COMMISSION_ROLES = ['owner', 'admin', 'finance'];
 
 // Tipos que NO requieren Work (son gastos/ingresos generales)
 const generalExpenseTypes = [
@@ -1241,13 +1244,14 @@ const AttachReceipt = () => {
                 >
                   {expenseTypes
                     .filter(t => t !== 'Gasto Fijo' || ['owner', 'finance'].includes(staff?.role))
+                    .filter(t => t !== 'Comisión Vendedor' || COMMISSION_ROLES.includes(staff?.role))
                     .map((expenseType) => (
                     <option
                       key={expenseType}
                       value={expenseType}
                       style={{ backgroundColor: 'white', color: 'black' }}
                     >
-                      {expenseType}
+                      {expenseType === 'Comisión Vendedor' ? 'Comisión Vendedor (sin comisión en el presupuesto)' : expenseType}
                     </option>
                   ))}
                 </optgroup>
