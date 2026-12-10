@@ -8,6 +8,13 @@ import {
 import api from '../../utils/axios';
 import logo from '/logo.png';
 import heroFallback from '../../assets/landing/atuPortada.jpeg';
+import imgAtu from '../../assets/landing/1.jpeg';
+import imgMaintenance from '../../assets/landing/2.jpeg';
+import imgConventional from '../../assets/landing/3.jpeg';
+import imgRepair from '../../assets/landing/7.jpeg';
+import imgReplacement from '../../assets/landing/tanqueinstalado.jpeg';
+import imgDrainfield from '../../assets/landing/drainfield.jpeg';
+import imgFiltration from '../../assets/landing/well-water-filtration-800.webp';
 import SEOHelmet from '../SEO/SEOHelmet';
 import ScheduleQuoteModal from '../Landing/ScheduleQuoteModal';
 import { CATEGORY_EN, PHONE_DISPLAY, PHONE_TEL, DEMO_PORTAL_PATH, firstName } from './showcaseShared';
@@ -221,6 +228,46 @@ function VideoCard({ item, onOpen }) {
   );
 }
 
+// ── Servicios ───────────────────────────────────────────────────────────────
+// Cada tarjeta usa las fotos/videos etiquetados con esa categoría en el panel (Work Portfolio).
+// Si todavía no hay, usa la imagen de la landing; sin ninguna imagen, la tarjeta no se muestra.
+const SERVICES = [
+  { key: 'atu', title: 'ATU Systems', text: 'Aerobic treatment units for lots that need a higher level of treatment.', fallback: imgAtu },
+  { key: 'conventional', title: 'Conventional Systems', text: 'New septic systems designed for your property, permitted and inspected.', fallback: imgConventional },
+  { key: 'drainfield', title: 'Drain Fields', text: 'Inspection, repair and replacement of drain fields.', fallback: imgDrainfield },
+  { key: 'replacement', title: 'System Replacement', text: 'When repairs are no longer viable: removal, new system and final certification.', fallback: imgReplacement },
+  { key: 'maintenance', title: 'Maintenance', text: 'Scheduled ATU service to keep your system running and compliant.', fallback: imgMaintenance },
+  { key: 'repair', title: 'Repairs', text: 'Fast, reliable repairs — alarms, lids, lines, pumps and more.', fallback: imgRepair },
+  { key: 'pumping', title: 'Septic Pumping', text: 'Tank pump-outs with our own truck.' },
+  { key: 'pumps', title: 'Pumps', text: 'Effluent, lift and water pump installation and replacement.' },
+  { key: 'filtration', title: 'Water Filtration', text: 'Well water filtration systems for cleaner water at home.', fallback: imgFiltration },
+  { key: 'commercial', title: 'Commercial', text: 'Septic solutions for commercial properties.' },
+];
+
+function ServiceCard({ service, onOpen, onQuote }) {
+  const hasMedia = service.media.length > 0;
+  return (
+    <button onClick={hasMedia ? onOpen : onQuote}
+      className="group relative block w-full aspect-[4/5] rounded-3xl overflow-hidden bg-slate-800 text-left shadow-xl">
+      <img src={service.cover} alt={service.title} loading="lazy"
+        className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+      {service.hasVideo && (
+        <span className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/20 backdrop-blur border border-white/30 flex items-center justify-center text-white text-xs">
+          <FaPlay className="ml-0.5" />
+        </span>
+      )}
+      <div className="absolute bottom-0 inset-x-0 p-4 md:p-5">
+        <h3 className="text-base md:text-xl font-bold text-white leading-tight">{service.title}</h3>
+        <p className="hidden sm:block mt-1.5 text-sm text-slate-300 leading-snug line-clamp-2">{service.text}</p>
+        <span className="mt-2 md:mt-3 inline-flex items-center gap-2 text-xs md:text-sm font-semibold text-cyan-300 group-hover:gap-3 transition-all">
+          {hasMedia ? 'See our work' : 'Ask about it'} <FaArrowRight />
+        </span>
+      </div>
+    </button>
+  );
+}
+
 const TRUST = [
   { icon: FaShieldAlt, title: 'Licensed & insured', text: 'Septic contractors licensed in Florida.' },
   { icon: FaFileAlt, title: 'Permits handled', text: 'We take care of the permit process for you.' },
@@ -259,7 +306,7 @@ export default function ShowcasePage() {
           code ? api.get(`showcase/link/${encodeURIComponent(code)}`).catch(() => null) : null,
         ]);
         if (!alive) return;
-        setData({ items: show.data.items || [], projects: show.data.projects || [] });
+        setData({ items: show.data.items || [], projects: show.data.projects || [], stats: show.data.stats || null });
         const l = linkRes?.data?.link || null;
         setLink(l);
         if (l?.category) setCat(l.category);
@@ -283,7 +330,6 @@ export default function ShowcasePage() {
   const { items, projects } = data;
   const videos = items.filter(i => i.type === 'video');
   const photos = items.filter(i => i.type === 'image');
-  const totalPhotos = projects.reduce((n, p) => n + p.photos.length, 0) + photos.length;
 
   const categories = useMemo(() => {
     const counts = {};
@@ -305,6 +351,20 @@ export default function ShowcasePage() {
     }
     return null;
   }, [shownProjects, projects]);
+
+  // Servicios: fotos/videos de la galería con esa categoría + fotos de los proyectos de esa categoría
+  const services = useMemo(() => SERVICES.map((s) => {
+    const own = items.filter(i => i.category === s.key).sort((a, b) => (b.featured - a.featured));
+    const fromProjects = projects.filter(p => p.category === s.key).flatMap(p => p.photos.map(ph => ({
+      type: 'image', url: ph.url, large: ph.large, thumb: ph.thumb, title: p.title, city: p.city,
+    })));
+    const media = [...own, ...fromProjects];
+    const coverPhoto = own.find(i => i.type === 'image')
+      || projects.filter(p => p.category === s.key).map(coverOf).find(Boolean)
+      || own.find(i => i.type === 'video');
+    const cover = coverPhoto?.thumb || s.fallback;
+    return { ...s, media, cover, hasVideo: own.some(i => i.type === 'video') };
+  }).filter(s => s.cover), [items, projects]);
 
   const heroVideo = videos.find(v => v.featured) || videos[0];
   // Los videos verticales (de celular) van en un marco a la derecha; los horizontales, de fondo
@@ -408,12 +468,15 @@ export default function ShowcasePage() {
                   Get a free quote
                 </button>
               </div>
-              {!loading && (projects.length > 0 || videos.length > 0) && (
+              {!loading && (
+                // Números de la empresa (no la cantidad de proyectos cargados en el portafolio)
                 <div className="mt-10 flex flex-wrap gap-x-7 gap-y-4">
-                  {projects.length > 0 && <Stat value={projects.length} label={projects.length === 1 ? 'Project' : 'Projects'} />}
-                  {totalPhotos > 0 && <Stat value={totalPhotos} label="Photos" />}
-                  {videos.length > 0 && <Stat value={videos.length} label={videos.length === 1 ? 'Video' : 'Videos'} />}
+                  {data.stats?.systemsInstalled >= 10 && (
+                    <Stat value={`${data.stats.systemsInstalled}+`} label="Systems installed" />
+                  )}
                   <Stat value="FL" label="Licensed & insured" />
+                  <Stat value="SWFL" label="Local crew" />
+                  <Stat value="A–Z" label="Permits to final inspection" />
                 </div>
               )}
               {portraitVideo && link?.message && <div className="mt-8 max-w-xl"><MessageCard link={link} /></div>}
@@ -450,7 +513,7 @@ export default function ShowcasePage() {
             {[{ key: 'all', label: 'All work' }, ...categories].map(c => (
               <button key={c.key} onClick={() => setCat(c.key)}
                 className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition ${cat === c.key ? 'bg-white text-slate-950 shadow' : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'}`}>
-                {c.label}{c.count ? <span className={`ml-2 text-xs ${cat === c.key ? 'text-slate-500' : 'text-slate-500'}`}>{c.count}</span> : null}
+                {c.label}
               </button>
             ))}
           </div>
@@ -490,6 +553,23 @@ export default function ShowcasePage() {
         </section>
       )}
       {!loading && !error && shownProjects.length === 0 && <div id="projects" className="scroll-mt-32" />}
+
+      {/* ── Servicios ── */}
+      {!loading && services.length > 0 && (
+        <section id="services" className="max-w-7xl mx-auto px-4 md:px-8 pt-24 md:pt-32 scroll-mt-32">
+          <Reveal>
+            <SectionTitle kicker="Services" title="Everything your system needs"
+              text="From new installations to maintenance, repairs, pumps and water filtration — one local team for all of it." />
+          </Reveal>
+          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
+            {services.map((s, i) => (
+              <Reveal key={s.key} delay={(i % 4) * 80}>
+                <ServiceCard service={s} onOpen={() => openMedia(s.media, 0)} onQuote={() => setQuoteOpen(true)} />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ── Antes y después ── */}
       {!loading && comparison && (
