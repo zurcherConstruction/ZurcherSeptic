@@ -528,7 +528,9 @@ const AttachReceipt = () => {
 
     // Validación de archivo
     console.log('🔍 Verificando archivo adjunto:', { hasFile: !!file, fileName: file?.name, fileSize: file?.size });
-    if (!file) {
+    // 🚽 El pago del empleado de la Desagotadora (suele ser en efectivo) puede ir sin comprobante
+    const fileOptional = isPumpOut && type === 'Comprobante Ingreso';
+    if (!file && !fileOptional) {
       toast.error("Por favor, adjunta un archivo de comprobante.");
       setIsSubmitting(false);
       return;
@@ -929,7 +931,7 @@ const AttachReceipt = () => {
             amount: parseFloat(generalAmount),
             notes,
             // Solo incluir workId si no es transacción general (y no hay simpleWorkId)
-            ...(isGeneralTransaction || selectedSimpleWork ? {} : { workId: selectedWork }),
+            ...(isGeneralTransaction || selectedSimpleWork || !selectedWork ? {} : { workId: selectedWork }),
             staffId: staff?.id,
             ...(isIncome ? { typeIncome: type } : { typeExpense: type }),
             // 🆕 Agregar método de pago si se especificó
@@ -965,7 +967,7 @@ const AttachReceipt = () => {
               toast.success("Gasto registrado correctamente.");
             }
 
-            if (createdRecordId) {
+            if (createdRecordId && file) {
               formData.append("relatedModel", isIncome ? "Income" : "Expense");
               formData.append("relatedId", createdRecordId.toString());
 
@@ -2443,6 +2445,9 @@ const AttachReceipt = () => {
               <label htmlFor="file" className="flex items-center text-sm font-semibold text-gray-700 mb-3">
                 <ArrowUpTrayIcon className="h-5 w-5 mr-2 text-blue-500" />
                 Adjuntar Comprobante (PDF o Imagen)
+                {isPumpOut && type === 'Comprobante Ingreso' && (
+                  <span className="ml-2 text-xs font-normal text-cyan-700">opcional para pagos de la Desagotadora</span>
+                )}
               </label>
               <div className="relative">
                 <input

@@ -1209,8 +1209,8 @@ const SimpleWorkController = {
       const { id } = req.params;
       const { role } = req.user;
 
-      // Solo admin y manager pueden eliminar
-      if (!['admin', 'manager'].includes(role)) {
+      // Solo owner y admin pueden eliminar
+      if (!['owner', 'admin'].includes(role)) {
         return res.status(403).json({
           success: false,
           message: 'No tienes permisos para eliminar trabajos'
@@ -1226,7 +1226,31 @@ const SimpleWorkController = {
         });
       }
 
-      await simpleWork.destroy();
+      // 🔒 No borrar si tiene movimientos de dinero vinculados (se perderían del balance).
+      // Primero hay que moverlos a otro trabajo o eliminarlos desde el Summary.
+      const { CustomInvoice } = require('../data');
+      const [incomes, expenses, invoices] = await Promise.all([
+        Income.count({ where: { simpleWorkId: id } }),
+        Expense.count({ where: { simpleWorkId: id } }),
+        CustomInvoice ? CustomInvoice.count({ where: { simpleWorkId: id } }) : 0,
+      ]);
+      if (incomes || expenses || invoices) {
+        const parts = [];
+        if (incomes) parts.push(`${incomes} ingreso(s)`);
+        if (expenses) parts.push(`${expenses} gasto(s)`);
+        if (invoices) parts.push(`${invoices} custom invoice(s)`);
+        return res.status(409).json({
+          success: false,
+          message: `No se puede eliminar ${simpleWork.workNumber || 'este trabajo'}: tiene ${parts.join(', ')} vinculado(s). Movelos a otro trabajo o eliminalos desde el Summary y volvé a intentar.`
+        });
+      }
+
+      await sequelize.transaction(async (transaction) => {
+        await SimpleWorkItem.destroy({ where: { simpleWorkId: id }, transaction });
+        await SimpleWorkPayment.destroy({ where: { simpleWorkId: id }, transaction });
+        await SimpleWorkExpense.destroy({ where: { simpleWorkId: id }, transaction });
+        await simpleWork.destroy({ transaction });
+      });
 
       res.json({
         success: true,

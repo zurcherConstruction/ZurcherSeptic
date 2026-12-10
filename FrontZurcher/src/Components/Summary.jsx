@@ -403,6 +403,7 @@ const Summary = () => {
       customInvoiceId: mov.customInvoiceId || "",
       paymentMethod: mov.paymentMethod || "",
       verified: mov.verified || false,
+      isPumpOut: mov.isPumpOut || false,
       periodStart: mov.periodStart ? mov.periodStart.toString().slice(0, 10) : "",
       periodEnd: mov.periodEnd ? mov.periodEnd.toString().slice(0, 10) : "",
       fixedExpenseId: mov.relatedFixedExpenseId || "",
@@ -515,6 +516,7 @@ const Summary = () => {
           customInvoiceId: editData.typeIncome === 'Factura Custom Invoice' ? (editData.customInvoiceId || null) : undefined,
           paymentMethod: editData.paymentMethod, // 🆕 Incluir método de pago
           verified: editData.verified, // 🆕 Incluir verificación
+          isPumpOut: !!editData.isPumpOut, // 🚽 pago del empleado de la Desagotadora
         });
       } else {
         const expensePayload = {
@@ -527,6 +529,7 @@ const Summary = () => {
           fleetAssetId: editData.typeExpense === 'Gasto Flota' ? (editData.fleetAssetId || null) : null,
           paymentMethod: editData.paymentMethod,
           verified: editData.verified,
+          isPumpOut: editData.typeExpense === 'Gasto Fijo' ? false : !!editData.isPumpOut, // 🚽 Desagotadora
         };
         if (editData.typeExpense === 'Gasto Fijo') {
           expensePayload.relatedFixedExpenseId = editData.fixedExpenseId || null;
@@ -1340,8 +1343,8 @@ const Summary = () => {
                       Puedes cambiar o quitar el work vinculado al editar este movimiento.
                     </p>
 
-                    {/* SimpleWork — solo para NOC y Otro */}
-                    {['NOC', 'Otro'].includes(editData.typeExpense) && (
+                    {/* SimpleWork — ingresos, y gastos NOC / Otro */}
+                    {(editModal.movement.movimiento === 'Ingreso' || ['NOC', 'Otro'].includes(editData.typeExpense)) && (
                       <div className="mt-4">
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                           Vincular a Simple Work (Opcional)
@@ -1472,6 +1475,32 @@ const Summary = () => {
                       Cambiar el período actualiza el checklist de gastos fijos automáticamente.
                     </p>
                   </div>
+                )}
+
+                {/* 🚽 Desagotadora: mueve el saldo con el empleado */}
+                {(editModal.movement.movimiento === 'Ingreso' || editData.typeExpense !== 'Gasto Fijo') && (
+                  <label className={`flex items-start gap-3 rounded-lg border-2 p-4 cursor-pointer ${
+                    editData.isPumpOut ? 'border-cyan-500 bg-cyan-50' : 'border-gray-200 bg-white'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={editData.isPumpOut || false}
+                      onChange={(e) => setEditData({ ...editData, isPumpOut: e.target.checked })}
+                      className="mt-0.5 w-5 h-5 text-cyan-600 border-gray-300 rounded focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-gray-700">
+                        {editModal.movement.movimiento === 'Ingreso'
+                          ? '🚽 Pago del empleado de la Desagotadora'
+                          : '🚽 Es de la Desagotadora (a cargo del empleado)'}
+                      </span>
+                      <span className="block text-xs text-gray-600 mt-1">
+                        {editModal.movement.movimiento === 'Ingreso'
+                          ? 'El empleado le paga a la empresa: se descuenta de lo que debe.'
+                          : 'Lo paga la empresa por cuenta del empleado: se le descuenta en la liquidación.'}
+                      </span>
+                    </span>
+                  </label>
                 )}
 
                 {/* 🆕 Campo de Verificación */}

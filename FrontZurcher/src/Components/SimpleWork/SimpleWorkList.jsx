@@ -222,7 +222,12 @@ const SimpleWorkList = () => {
   const handleDeleteWork = async (e, workId) => {
     e.stopPropagation();
     if (window.confirm('¿Eliminar este trabajo? Esta acción no se puede deshacer.')) {
-      try { await dispatch(deleteSimpleWork(workId)); } catch (_) {}
+      try {
+        await dispatch(deleteSimpleWork(workId));
+        toast.success('Trabajo eliminado');
+      } catch (err) {
+        toast.error(err?.response?.data?.message || 'No se pudo eliminar el trabajo');
+      }
     }
   };
 
@@ -662,7 +667,7 @@ const SimpleWorkList = () => {
                                 className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition" title="Editar">
                                 <PencilSquareIcon className="h-4 w-4" />
                               </button>)}</>
-                              {(staff?.role === 'admin' || staff?.role === 'manager') && (
+                              {['owner', 'admin'].includes((currentStaff || staff)?.role) && (
                                 <button onClick={(e) => handleDeleteWork(e, work.id)}
                                   className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition" title="Eliminar">
                                   <TrashIcon className="h-4 w-4" />
@@ -808,7 +813,7 @@ const SimpleWorkList = () => {
                           className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-amber-700 bg-amber-50 hover:bg-amber-100 transition">
                           <PencilSquareIcon className="h-3.5 w-3.5" />
                         </button>)}</>
-                        {(staff?.role === 'admin' || staff?.role === 'manager') && (
+                        {['owner', 'admin'].includes((currentStaff || staff)?.role) && (
                           <button onClick={(e) => handleDeleteWork(e, work.id)}
                             className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-red-600 bg-red-50 hover:bg-red-100 transition ml-auto">
                             <TrashIcon className="h-3.5 w-3.5" />

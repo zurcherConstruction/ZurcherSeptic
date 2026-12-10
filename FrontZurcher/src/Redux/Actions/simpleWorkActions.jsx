@@ -86,6 +86,7 @@ export const deleteSimpleWork = (id) => async (dispatch) => {
     dispatch(deleteSimpleWorkSuccess(id));
   } catch (error) {
     dispatch(simpleWorkFailure(handleError(error, 'Error al eliminar trabajo simple')));
+    throw error; // para que la pantalla muestre el motivo
   }
 };
 

@@ -487,6 +487,14 @@ const updateIncome = async (req, res) => {
       paymentMethod: paymentMethod ?? prev.paymentMethod,
       paymentDetails: paymentDetails ?? income.paymentDetails,
       verified: verified ?? income.verified,
+      // 🔗 Re-vincular a otro SimpleWork (solo si viene en el payload)
+      simpleWorkId: Object.prototype.hasOwnProperty.call(req.body, 'simpleWorkId')
+        ? normalizeUuid(req.body.simpleWorkId)
+        : income.simpleWorkId,
+      // 🚽 pago del empleado de la Desagotadora (solo si viene en el payload)
+      isPumpOut: Object.prototype.hasOwnProperty.call(req.body, 'isPumpOut')
+        ? String(req.body.isPumpOut).toLowerCase() === 'true'
+        : income.isPumpOut,
     };
 
     // Actualizar el ingreso
