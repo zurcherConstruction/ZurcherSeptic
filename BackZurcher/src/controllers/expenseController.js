@@ -179,9 +179,18 @@ const createExpense = async (req, res) => {
   // Iniciar transacción de base de datos
   const transaction = await sequelize.transaction();
   
+  // 🚽 Comisión compensada con la deuda del empleado de la Desagotadora: no sale plata
+  const isPumpOutCompensation = typeExpense === 'Comisión Vendedor'
+    && String(req.body.isPumpOut).toLowerCase() === 'true'
+    && String(req.body.pumpOutCompensation).toLowerCase() === 'true';
+  if (isPumpOutCompensation) {
+    paymentMethod = null;
+    paymentDetails = 'Compensada en la liquidación de la Desagotadora';
+  }
+
   try {
-    // ✅ VALIDACIÓN: paymentMethod es OBLIGATORIO
-    if (!paymentMethod) {
+    // ✅ VALIDACIÓN: paymentMethod es OBLIGATORIO (salvo comisión compensada)
+    if (!paymentMethod && !isPumpOutCompensation) {
       await transaction.rollback();
       return res.status(400).json({
         error: 'El método de pago es obligatorio',
@@ -214,7 +223,7 @@ const createExpense = async (req, res) => {
       paymentMethod, 
       paymentDetails,
       verified: verified || false,
-      paymentStatus: 'unpaid',  // 🆕 Todos los gastos inician como no pagados
+      paymentStatus: isPumpOutCompensation ? 'paid' : 'unpaid',  // 🆕 Todos los gastos inician como no pagados (la compensación ya está saldada)
       relatedFixedExpenseId: fixedExpenseId || null,  // 💳 Vincular con FixedExpense para cascade al liquidar tarjeta
       fleetAssetId: fleetAssetId || null,  // 🚗 Vincular con FleetAsset si es Gasto Flota
       isPumpOut: String(req.body.isPumpOut).toLowerCase() === 'true'  // 🚽 Gasto de la Desagotadora
@@ -234,7 +243,7 @@ const createExpense = async (req, res) => {
 
     // 🏦 AUTO-CREAR BANK TRANSACTION SI EL PAGO ES DESDE CUENTA BANCARIA
     try {
-      const bankTransaction = await createWithdrawalTransaction({
+      const bankTransaction = isPumpOutCompensation ? null : await createWithdrawalTransaction({
         paymentMethod,
         amount,
         date,
