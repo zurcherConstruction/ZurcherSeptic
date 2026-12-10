@@ -10,6 +10,7 @@ import api from '../../utils/axios';
 import { PageHeader, HeaderStat } from '../Clients/clientUi';
 import {
   CATEGORIES, CATEGORY_ES, CATEGORY_EN, DEFAULT_MESSAGE, shareText, shareTargets, showcaseUrl,
+  buildServices, findComparison,
 } from './showcaseShared';
 
 // 🎬 Panel del portafolio para ventas: enlaces para cada cliente, proyectos (obras con sus fotos) y videos
@@ -298,7 +299,10 @@ function ProjectEditor({ work, project, onClose, onSaved }) {
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
 
   const save = async () => {
-    const chosen = (photos || []).filter(p => selected.has(p.url)).map(p => ({ url: p.url, stage: p.stage }));
+    // Conservar la marca de "Antes y después" (role) que se eligió en la pestaña Página
+    const roles = new Map((project?.photos || []).filter(p => p.role).map(p => [p.url, p.role]));
+    const chosen = (photos || []).filter(p => selected.has(p.url))
+      .map(p => ({ url: p.url, stage: p.stage, ...(roles.get(p.url) ? { role: roles.get(p.url) } : {}) }));
     if (!form.title.trim()) return toast.error('Poné un título');
     if (!chosen.length) return toast.error('Elegí al menos una foto');
     setSaving(true);
@@ -513,6 +517,7 @@ function MediaRow({ item, onSaved }) {
         <img src={item.thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
         {item.type === 'video' && <FaPlay className="absolute inset-0 m-auto text-white text-2xl drop-shadow" />}
         {item.featured && <span className="absolute top-2 left-2 text-[10px] font-bold uppercase bg-amber-400 text-slate-900 px-2 py-0.5 rounded-full">Portada</span>}
+        {item.fromWork && <span className="absolute top-2 right-2 text-[10px] font-bold uppercase bg-slate-800/80 text-white px-2 py-0.5 rounded-full">Foto de obra</span>}
       </a>
       <div className="p-3 space-y-2">
         <input className={inputCls} placeholder="Título (en inglés)" value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} onBlur={saveField('title')} />
@@ -563,6 +568,299 @@ function MediaTab({ items, setItems, reload, isOwner }) {
   );
 }
 
+// ── Pestaña: página (antes y después + servicios) ───────────────────────────
+const Modal = ({ title, subtitle, onClose, footer, children }) => (
+  <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm flex items-start md:items-center justify-center p-2 md:p-6 overflow-y-auto">
+    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
+      <div className="p-4 md:p-5 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-bold text-lg text-slate-800">{title}</h3>
+          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+        </div>
+        <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700"><FaTimes /></button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 md:p-5">{children}</div>
+      <div className="p-4 border-t border-slate-100 flex justify-end gap-2">{footer}</div>
+    </div>
+  </div>
+);
+
+function BeforeAfterPicker({ projects, current, onClose, onSaved }) {
+  const [projectId, setProjectId] = useState(current?.project.id || projects[0]?.id || '');
+  const project = projects.find(p => p.id === projectId);
+  const [before, setBefore] = useState(current?.before.url || null);
+  const [after, setAfter] = useState(current?.after.url || null);
+  const [mode, setMode] = useState('before');
+  const [saving, setSaving] = useState(false);
+
+  const changeProject = (id) => {
+    setProjectId(id);
+    const p = projects.find(x => x.id === id);
+    const auto = p && findComparison([p]);
+    setBefore(auto?.before.url || null);
+    setAfter(auto?.after.url || null);
+    setMode('before');
+  };
+  const pick = (url) => {
+    if (mode === 'before') { setBefore(url); if (after === url) setAfter(null); setMode('after'); }
+    else { setAfter(url); if (before === url) setBefore(null); }
+  };
+  const save = async () => {
+    if (!before || !after) return toast.error('Elegí una foto de antes y una de después');
+    setSaving(true);
+    try {
+      const photos = project.photos.map(({ url, stage }) => ({
+        url, stage, ...(url === before ? { role: 'before' } : url === after ? { role: 'after' } : {}),
+      }));
+      await api.patch(`showcase/admin/projects/${project.id}`, { photos });
+      toast.success('Antes y después actualizado');
+      onSaved();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'No se pudo guardar');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Elegir el antes y después" subtitle="Elegí el proyecto y tocá una foto para cada lado. Solo aparecen las fotos que tiene el proyecto (para sumar otras, editá el proyecto)."
+      onClose={onClose}
+      footer={<>
+        <button onClick={onClose} className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onClick={save} disabled={saving || !project} className="px-5 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{saving ? 'Guardando…' : 'Guardar'}</button>
+      </>}>
+      <div className="flex flex-wrap items-end gap-3 mb-4">
+        <Field label="Proyecto">
+          <select className={`${inputCls} min-w-[260px]`} value={projectId} onChange={(e) => changeProject(e.target.value)}>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.title}{p.hidden ? ' (oculto)' : ''}</option>)}
+          </select>
+        </Field>
+        <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+          {[['before', 'Elegir ANTES'], ['after', 'Elegir DESPUÉS']].map(([k, label]) => (
+            <button key={k} onClick={() => setMode(k)}
+              className={`px-3 py-1.5 rounded-md text-sm font-semibold ${mode === k ? (k === 'before' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white') : 'text-slate-600'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!project ? <div className="text-slate-400 text-sm">Primero agregá un proyecto.</div> : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+          {project.photos.map(ph => {
+            const role = ph.url === before ? 'before' : ph.url === after ? 'after' : null;
+            return (
+              <button key={ph.url} type="button" onClick={() => pick(ph.url)}
+                className={`relative aspect-square rounded-lg overflow-hidden ring-4 transition ${role === 'before' ? 'ring-amber-500' : role === 'after' ? 'ring-emerald-600' : 'ring-transparent hover:ring-slate-300'}`}>
+                <img src={ph.thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
+                {ph.stage && <span className="absolute bottom-1 left-1 text-[10px] bg-black/60 text-white px-1.5 py-0.5 rounded">{STAGE_ES[ph.stage] || ph.stage}</span>}
+                {role && (
+                  <span className={`absolute top-1.5 left-1.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full text-white ${role === 'before' ? 'bg-amber-500' : 'bg-emerald-600'}`}>
+                    {role === 'before' ? 'Antes' : 'Después'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ServicePicker({ service, items, projects, onClose, onSaved }) {
+  // Fotos que se pueden usar: galería + fotos de todos los proyectos (sin repetir)
+  const sources = useMemo(() => {
+    const seen = new Set();
+    const add = (list) => list.filter(m => { if (seen.has(m.url)) return false; seen.add(m.url); return true; });
+    const groups = [{ label: 'Galería (Gallery Manager)', list: add(items.filter(i => !i.fromWork)) }];
+    projects.forEach(p => groups.push({
+      label: `Proyecto: ${p.title}`,
+      auto: p.category === service.key,
+      list: add(p.photos.map(ph => ({ url: ph.url, thumb: ph.thumb, type: 'image' }))),
+    }));
+    const others = add(items.filter(i => i.fromWork));
+    if (others.length) groups.push({ label: 'Otras fotos de obras', list: others });
+    return groups.filter(g => g.list.length);
+  }, [items, projects, service.key]);
+
+  const metaByUrl = useMemo(() => new Map(items.map(i => [i.url, i])), [items]);
+  const initial = useMemo(() => new Set(service.own.map(i => i.url)), [service]);
+  const [selected, setSelected] = useState(initial);
+  const [cover, setCover] = useState(() => service.own.find(i => i.type === 'image' && i.featured)?.url || null);
+  const [saving, setSaving] = useState(false);
+
+  const toggle = (url) => setSelected(s => { const n = new Set(s); if (n.has(url)) n.delete(url); else n.add(url); return n; });
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const calls = [];
+      const all = new Set([...initial, ...selected, ...(cover ? [cover] : [])]);
+      all.forEach((url) => {
+        const meta = metaByUrl.get(url);
+        const isVideo = meta?.type === 'video';
+        const keep = selected.has(url) || url === cover;
+        const values = {};
+        if (keep && meta?.category !== service.key) values.category = service.key;
+        if (!keep && initial.has(url)) values.category = null;
+        if (!isVideo) {
+          const wantFeatured = keep && url === cover;
+          if (Boolean(meta?.featured) !== wantFeatured) values.featured = wantFeatured;
+        }
+        if (Object.keys(values).length) calls.push(api.put('showcase/admin/items', { url, ...values }));
+      });
+      await Promise.all(calls);
+      toast.success(`Fotos de ${service.es} guardadas`);
+      onSaved();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'No se pudo guardar');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Fotos de "${service.es}"`}
+      subtitle="Tocá las fotos o videos para sumarlos a este servicio. Con la ⭐ elegís la foto de la tarjeta. Las fotos de proyectos de este tipo ya se incluyen solas."
+      onClose={onClose}
+      footer={<>
+        <span className="mr-auto text-sm text-slate-500 self-center">{selected.size} elegidas{cover ? ' · portada elegida' : ''}</span>
+        <button onClick={onClose} className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onClick={save} disabled={saving} className="px-5 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{saving ? 'Guardando…' : 'Guardar'}</button>
+      </>}>
+      <div className="space-y-6">
+        {sources.length === 0 && <div className="text-slate-400 text-sm">No hay fotos todavía. Subilas en el Gallery Manager o agregá proyectos.</div>}
+        {sources.map(g => (
+          <div key={g.label}>
+            <div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+              {g.label} {g.auto && <span className="ml-1 normal-case font-semibold text-emerald-600">· se incluye sola en este servicio</span>}
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+              {g.list.map(m => {
+                const on = selected.has(m.url) || g.auto;
+                const isCover = cover === m.url;
+                const otherCat = metaByUrl.get(m.url)?.category;
+                return (
+                  <div key={m.url} className={`relative aspect-square rounded-lg overflow-hidden ring-4 transition ${isCover ? 'ring-amber-400' : on ? 'ring-blue-500' : 'ring-transparent'}`}>
+                    <button type="button" onClick={() => !g.auto && toggle(m.url)} className={`absolute inset-0 ${on ? '' : 'opacity-60 hover:opacity-100'}`}>
+                      <img src={m.thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      {m.type === 'video' && <FaPlay className="absolute inset-0 m-auto text-white text-xl drop-shadow" />}
+                    </button>
+                    {!g.auto && (
+                      <span className={`pointer-events-none absolute top-1.5 right-1.5 w-6 h-6 rounded-full flex items-center justify-center text-xs ${on ? 'bg-blue-500 text-white' : 'bg-white/80 text-transparent border border-slate-300'}`}><FaCheck /></span>
+                    )}
+                    {m.type !== 'video' && (
+                      <button type="button" title="Usar como portada de la tarjeta" onClick={() => setCover(isCover ? null : m.url)}
+                        className={`absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full flex items-center justify-center text-sm shadow ${isCover ? 'bg-amber-400 text-slate-900' : 'bg-white/90 text-slate-500 hover:text-amber-500'}`}>
+                        {isCover ? <FaStar /> : <FaRegStar />}
+                      </button>
+                    )}
+                    {otherCat && otherCat !== service.key && !g.auto && (
+                      <span className="pointer-events-none absolute bottom-1.5 left-1.5 text-[10px] bg-black/60 text-white px-1.5 py-0.5 rounded" title="Si la sumás acá, deja de estar en ese servicio">
+                        {CATEGORY_ES[otherCat]}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function PageTab({ projects, items, reloadProjects, reloadItems }) {
+  const [pickingBA, setPickingBA] = useState(false);
+  const [service, setService] = useState(null);
+  const comparison = findComparison(projects);
+  const services = buildServices(items, projects, { includeEmpty: true });
+
+  const resetComparison = async () => {
+    if (!comparison?.chosen) return;
+    try {
+      const photos = comparison.project.photos.map(({ url, stage }) => ({ url, stage }));
+      await api.patch(`showcase/admin/projects/${comparison.project.id}`, { photos });
+      toast.success('Volvió a elegirse sola');
+      reloadProjects();
+    } catch { toast.error('No se pudo guardar'); }
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Antes y después */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-slate-800">Antes y después</h3>
+            <p className="text-sm text-slate-500 max-w-2xl">
+              La comparación con el deslizador. {comparison?.chosen ? 'La elegiste vos.' : 'Ahora se elige sola: la primera obra con foto de "Antes" y de "Terminado".'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {comparison?.chosen && <button onClick={resetComparison} className="px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Que se elija sola</button>}
+            <button onClick={() => setPickingBA(true)} disabled={!projects.length}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+              <FaEdit /> {comparison ? 'Cambiar' : 'Elegir'}
+            </button>
+          </div>
+        </div>
+        {comparison ? (
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            {[['Antes', comparison.before, 'bg-amber-500'], ['Después', comparison.after, 'bg-emerald-600']].map(([label, ph, color]) => (
+              <div key={label} className="relative w-56 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100">
+                <img src={ph.thumb} alt="" className="w-full h-full object-cover" />
+                <span className={`absolute top-2 left-2 text-[10px] font-bold uppercase text-white px-2 py-0.5 rounded-full ${color}`}>{label}</span>
+              </div>
+            ))}
+            <div className="text-sm text-slate-600">{comparison.project.title}</div>
+          </div>
+        ) : (
+          <div className="mt-4 text-sm text-slate-400">No se muestra: ningún proyecto tiene foto de antes y de terminado. Tocá <strong>Elegir</strong> para armarla con las fotos de un proyecto.</div>
+        )}
+      </div>
+
+      {/* Servicios */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-5">
+        <h3 className="font-bold text-slate-800">Servicios</h3>
+        <p className="text-sm text-slate-500 max-w-3xl">
+          Las tarjetas de la sección &quot;Services&quot;. Tocá <strong>Elegir fotos</strong> para sumar fotos o videos de la galería o de cualquier obra, y elegir la foto de la tarjeta.
+          Sin fotos propias se usa la imagen de la landing; si tampoco hay, la tarjeta no aparece.
+        </p>
+        <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          {services.map(s => (
+            <div key={s.key} className="rounded-xl border border-slate-200 overflow-hidden">
+              <div className="relative aspect-[4/3] bg-slate-100">
+                {s.cover ? <img src={s.cover} alt="" loading="lazy" className="w-full h-full object-cover" /> : (
+                  <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400 px-4 text-center">Sin foto · no se muestra en la página</div>
+                )}
+                {s.coverIsFallback && <span className="absolute top-2 left-2 text-[10px] font-bold bg-white/90 text-slate-700 px-2 py-0.5 rounded-full">Imagen de la landing</span>}
+              </div>
+              <div className="p-3">
+                <div className="font-semibold text-slate-800">{s.es}</div>
+                <div className="text-xs text-slate-500">{s.media.length} fotos/videos{s.hasVideo ? ' · con video' : ''}</div>
+                <button onClick={() => setService(s)} className="mt-2 w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm text-slate-700">
+                  <FaEdit /> Elegir fotos
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {pickingBA && (
+        <BeforeAfterPicker projects={projects} current={comparison}
+          onClose={() => setPickingBA(false)} onSaved={() => { setPickingBA(false); reloadProjects(); }} />
+      )}
+      {service && (
+        <ServicePicker service={service} items={items} projects={projects}
+          onClose={() => setService(null)} onSaved={() => { setService(null); reloadItems(); }} />
+      )}
+    </div>
+  );
+}
+
 export default function ShowcaseAdmin() {
   const { currentStaff: staff } = useSelector((state) => state.auth);
   const canCurate = CURATORS.includes(staff?.role);
@@ -589,6 +887,7 @@ export default function ShowcaseAdmin() {
     { key: 'send', label: 'Mandar a un cliente', icon: FaLink },
     ...(canCurate ? [
       { key: 'projects', label: `Proyectos (${projects.length})`, icon: FaHardHat },
+      { key: 'page', label: 'Página: antes y después, servicios', icon: FaEdit },
       { key: 'media', label: `Videos y fotos (${items.length})`, icon: FaVideo },
     ] : []),
   ];
@@ -638,6 +937,9 @@ export default function ShowcaseAdmin() {
 
         {tab === 'send' && <SendTab links={links} setLinks={setLinks} />}
         {tab === 'projects' && canCurate && <ProjectsTab projects={projects} reload={loadProjects} />}
+        {tab === 'page' && canCurate && (
+          <PageTab projects={projects} items={items} reloadProjects={loadProjects} reloadItems={() => loadItems()} />
+        )}
         {tab === 'media' && canCurate && <MediaTab items={items} setItems={setItems} reload={loadItems} isOwner={staff?.role === 'owner'} />}
       </div>
     </div>

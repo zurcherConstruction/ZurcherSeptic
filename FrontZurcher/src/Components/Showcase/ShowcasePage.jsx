@@ -8,16 +8,11 @@ import {
 import api from '../../utils/axios';
 import logo from '/logo.png';
 import heroFallback from '../../assets/landing/atuPortada.jpeg';
-import imgAtu from '../../assets/landing/1.jpeg';
-import imgMaintenance from '../../assets/landing/2.jpeg';
-import imgConventional from '../../assets/landing/3.jpeg';
-import imgRepair from '../../assets/landing/7.jpeg';
-import imgReplacement from '../../assets/landing/tanqueinstalado.jpeg';
-import imgDrainfield from '../../assets/landing/drainfield.jpeg';
-import imgFiltration from '../../assets/landing/well-water-filtration-800.webp';
 import SEOHelmet from '../SEO/SEOHelmet';
 import ScheduleQuoteModal from '../Landing/ScheduleQuoteModal';
-import { CATEGORY_EN, PHONE_DISPLAY, PHONE_TEL, DEMO_PORTAL_PATH, firstName } from './showcaseShared';
+import {
+  CATEGORY_EN, PHONE_DISPLAY, PHONE_TEL, DEMO_PORTAL_PATH, firstName, buildServices, findComparison,
+} from './showcaseShared';
 
 // 🎬 Portafolio público para ventas: /our-work y /our-work/:code (enlace personal de un cliente)
 
@@ -228,22 +223,7 @@ function VideoCard({ item, onOpen }) {
   );
 }
 
-// ── Servicios ───────────────────────────────────────────────────────────────
-// Cada tarjeta usa las fotos/videos etiquetados con esa categoría en el panel (Work Portfolio).
-// Si todavía no hay, usa la imagen de la landing; sin ninguna imagen, la tarjeta no se muestra.
-const SERVICES = [
-  { key: 'atu', title: 'ATU Systems', text: 'Aerobic treatment units for lots that need a higher level of treatment.', fallback: imgAtu },
-  { key: 'conventional', title: 'Conventional Systems', text: 'New septic systems designed for your property, permitted and inspected.', fallback: imgConventional },
-  { key: 'drainfield', title: 'Drain Fields', text: 'Inspection, repair and replacement of drain fields.', fallback: imgDrainfield },
-  { key: 'replacement', title: 'System Replacement', text: 'When repairs are no longer viable: removal, new system and final certification.', fallback: imgReplacement },
-  { key: 'maintenance', title: 'Maintenance', text: 'Scheduled ATU service to keep your system running and compliant.', fallback: imgMaintenance },
-  { key: 'repair', title: 'Repairs', text: 'Fast, reliable repairs — alarms, lids, lines, pumps and more.', fallback: imgRepair },
-  { key: 'pumping', title: 'Septic Pumping', text: 'Tank pump-outs with our own truck.' },
-  { key: 'pumps', title: 'Pumps', text: 'Effluent, lift and water pump installation and replacement.' },
-  { key: 'filtration', title: 'Water Filtration', text: 'Well water filtration systems for cleaner water at home.', fallback: imgFiltration },
-  { key: 'commercial', title: 'Commercial', text: 'Septic solutions for commercial properties.' },
-];
-
+// ── Tarjeta de servicio (los servicios y sus fotos se arman en showcaseShared.buildServices) ──
 function ServiceCard({ service, onOpen, onQuote }) {
   const hasMedia = service.media.length > 0;
   return (
@@ -329,7 +309,7 @@ export default function ShowcasePage() {
 
   const { items, projects } = data;
   const videos = items.filter(i => i.type === 'video');
-  const photos = items.filter(i => i.type === 'image');
+  const photos = items.filter(i => i.type === 'image' && !i.fromWork); // las fotos de obras ya salen en su proyecto/servicio
 
   const categories = useMemo(() => {
     const counts = {};
@@ -342,29 +322,14 @@ export default function ShowcasePage() {
   const shownVideos = videos.filter(inCat);
   const shownPhotos = photos.filter(inCat);
 
+  // La elegida en el panel; si no hay, la primera obra con foto de antes y de terminado
   const comparison = useMemo(() => {
-    const pool = [...shownProjects, ...projects];
-    for (const p of pool) {
-      const before = p.photos.find(ph => ph.stage === BEFORE);
-      const after = p.photos.find(ph => ph.stage === FINISHED) || p.photos.find(ph => ph.stage === INSTALLED);
-      if (before && after) return { project: p, before: before.large, after: after.large };
-    }
-    return null;
+    const c = findComparison([...shownProjects, ...projects]);
+    return c && { project: c.project, before: c.before.large, after: c.after.large };
   }, [shownProjects, projects]);
 
-  // Servicios: fotos/videos de la galería con esa categoría + fotos de los proyectos de esa categoría
-  const services = useMemo(() => SERVICES.map((s) => {
-    const own = items.filter(i => i.category === s.key).sort((a, b) => (b.featured - a.featured));
-    const fromProjects = projects.filter(p => p.category === s.key).flatMap(p => p.photos.map(ph => ({
-      type: 'image', url: ph.url, large: ph.large, thumb: ph.thumb, title: p.title, city: p.city,
-    })));
-    const media = [...own, ...fromProjects];
-    const coverPhoto = own.find(i => i.type === 'image')
-      || projects.filter(p => p.category === s.key).map(coverOf).find(Boolean)
-      || own.find(i => i.type === 'video');
-    const cover = coverPhoto?.thumb || s.fallback;
-    return { ...s, media, cover, hasVideo: own.some(i => i.type === 'video') };
-  }).filter(s => s.cover), [items, projects]);
+  // Servicios: fotos/videos etiquetados con esa categoría + fotos de los proyectos de esa categoría
+  const services = useMemo(() => buildServices(items, projects), [items, projects]);
 
   const heroVideo = videos.find(v => v.featured) || videos[0];
   // Los videos verticales (de celular) van en un marco a la derecha; los horizontales, de fondo

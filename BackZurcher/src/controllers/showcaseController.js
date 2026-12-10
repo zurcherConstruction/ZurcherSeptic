@@ -50,10 +50,18 @@ const categoryOf = (systemType) => {
   return null;
 };
 
-const cleanPhotos = (photos) => (Array.isArray(photos) ? photos : [])
-  .filter(p => p && typeof p.url === 'string' && /^https:\/\//.test(p.url))
-  .slice(0, 40)
-  .map(p => ({ url: p.url.slice(0, 1000), stage: typeof p.stage === 'string' ? p.stage.slice(0, 40) : null }));
+// role: 'before' | 'after' → la foto elegida para la comparación "Antes y después" (una de cada una)
+const cleanPhotos = (photos) => {
+  const used = new Set();
+  return (Array.isArray(photos) ? photos : [])
+    .filter(p => p && typeof p.url === 'string' && /^https:\/\//.test(p.url))
+    .slice(0, 40)
+    .map((p) => {
+      const role = ['before', 'after'].includes(p.role) && !used.has(p.role) ? p.role : null;
+      if (role) used.add(role);
+      return { url: p.url.slice(0, 1000), stage: typeof p.stage === 'string' ? p.stage.slice(0, 40) : null, ...(role ? { role } : {}) };
+    });
+};
 
 const publicProject = (p) => ({
   id: p.id,
@@ -67,14 +75,17 @@ const publicProject = (p) => ({
     url: ph.url,
     stage: ph.stage,
     stageLabel: STAGE_LABEL.get(ph.stage) || null,
+    role: ph.role || null,
   })),
 });
 
-// Une la lista de Cloudinary con lo cargado en ShowcaseItems
+// Une la lista de Cloudinary con lo cargado en ShowcaseItems.
+// También devuelve las fotos de obras que se etiquetaron con un servicio (no están en la galería).
 const withMeta = async (media) => {
   const rows = await ShowcaseItem.findAll({ raw: true });
   const byUrl = new Map(rows.map(r => [r.url, r]));
-  return media.map((m) => {
+  const inGallery = new Set(media.map(m => m.url));
+  const gallery = media.map((m) => {
     const meta = byUrl.get(m.url);
     return {
       ...m,
@@ -85,6 +96,32 @@ const withMeta = async (media) => {
       hidden: Boolean(meta?.hidden),
     };
   });
+  const fromWorks = rows
+    .filter(r => !inGallery.has(r.url) && r.resourceType === 'image' && r.category)
+    .map(r => ({
+      url: r.url,
+      publicId: null,
+      type: 'image',
+      createdAt: r.createdAt,
+      ...photoVariants(r.url),
+      title: r.title || null,
+      category: r.category,
+      city: r.city || null,
+      featured: Boolean(r.featured),
+      hidden: Boolean(r.hidden),
+      fromWork: true,
+    }));
+  return [...gallery, ...fromWorks];
+};
+
+// ¿La URL es una foto de una obra? (para poder etiquetarla con un servicio)
+const isWorkPhoto = async (url) => {
+  if (!/^https:\/\//.test(url)) return false;
+  const [row] = await conn.query(`
+    SELECT (EXISTS (SELECT 1 FROM "Images" WHERE "imageUrl" = :url)
+         OR EXISTS (SELECT 1 FROM "ShowcaseProjects" sp, jsonb_array_elements(sp.photos::jsonb) ph WHERE ph->>'url' = :url)) AS ok`,
+  { replacements: { url }, type: QueryTypes.SELECT });
+  return Boolean(row?.ok);
 };
 
 const byShowcaseOrder = (a, b) =>
@@ -201,9 +238,12 @@ const saveItem = async (req, res) => {
     if (!url || typeof url !== 'string') return res.status(400).json({ success: false, message: 'Falta la URL' });
     const media = await getShowcaseMedia();
     const found = media.find(m => m.url === url);
-    if (!found) return res.status(404).json({ success: false, message: 'Esa foto o video ya no está en la galería' });
+    // Fotos de obras (no están en la galería): se pueden etiquetar con un servicio
+    if (!found && !(await isWorkPhoto(url))) {
+      return res.status(404).json({ success: false, message: 'Esa foto o video ya no está en la galería' });
+    }
 
-    const values = { publicId: found.publicId, resourceType: found.type };
+    const values = found ? { publicId: found.publicId, resourceType: found.type } : { publicId: null, resourceType: 'image' };
     if ('title' in req.body) values.title = cleanText(req.body.title, 160);
     if ('city' in req.body) values.city = cleanText(req.body.city, 80);
     if ('category' in req.body) values.category = cleanCategory(req.body.category);
@@ -395,6 +435,15 @@ const projectValues = (body) => {
   return values;
 };
 
+// La comparación "Antes y después" es una sola: si un proyecto la tiene, se saca de los demás
+const hasRoles = (photos) => (photos || []).some(p => p.role);
+const clearRolesExcept = async (keepId) => {
+  const others = await ShowcaseProject.findAll();
+  await Promise.all(others
+    .filter(p => p.id !== keepId && hasRoles(p.photos))
+    .map(p => p.update({ photos: p.photos.map(({ role, ...ph }) => ph) })));
+};
+
 /** POST /showcase/admin/projects */
 const createProject = async (req, res) => {
   try {
@@ -406,6 +455,7 @@ const createProject = async (req, res) => {
       return res.status(409).json({ success: false, message: 'Esa obra ya está en el portafolio' });
     }
     const project = await ShowcaseProject.create({ ...values, idWork });
+    if (hasRoles(values.photos)) await clearRolesExcept(project.id);
     res.status(201).json({ success: true, project });
   } catch (error) {
     console.error('❌ Portafolio: error creando proyecto:', error);
@@ -422,6 +472,7 @@ const updateProject = async (req, res) => {
     if ('title' in values && !values.title) return res.status(400).json({ success: false, message: 'Poné un título' });
     if ('photos' in values && !values.photos.length) return res.status(400).json({ success: false, message: 'Elegí al menos una foto' });
     await project.update(values);
+    if (hasRoles(values.photos)) await clearRolesExcept(project.id);
     res.json({ success: true, project });
   } catch (error) {
     console.error('❌ Portafolio: error editando proyecto:', error);
