@@ -184,6 +184,7 @@ const AttachReceipt = () => {
   const [finalInvoiceDetails, setFinalInvoiceDetails] = useState(null);
   const [isGeneralTransaction, setIsGeneralTransaction] = useState(false); // Nuevo estado para marcar si es transacción general
   const [isPumpOut, setIsPumpOut] = useState(false); // 🚽 movimiento de la Desagotadora (saldo con el empleado)
+  const [pumpOutCompensation, setPumpOutCompensation] = useState(false); // 🚽 comisión descontada de la deuda (no sale plata)
   const [paymentMethod, setPaymentMethod] = useState(''); // 🆕 Método de pago
   const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA')); // 🆕 Fecha de pago (por defecto hoy)
   const [paymentDetails, setPaymentDetails] = useState(''); // 🆕 Detalles adicionales del pago
@@ -519,8 +520,11 @@ const AttachReceipt = () => {
       return;
     }
 
+    // 🚽 Comisión descontada de la deuda del empleado de la Desagotadora: sin método de pago ni comprobante
+    const isCompensation = isPumpOut && pumpOutCompensation && type === 'Comisión Vendedor';
+
     // 🆕 Validación de método de pago - OBLIGATORIO
-    if (!paymentMethod) {
+    if (!paymentMethod && !isCompensation) {
       toast.error("⚠️ Por favor, selecciona un método de pago. Este campo es obligatorio para el control financiero.");
       setIsSubmitting(false);
       return;
@@ -529,7 +533,7 @@ const AttachReceipt = () => {
     // Validación de archivo
     console.log('🔍 Verificando archivo adjunto:', { hasFile: !!file, fileName: file?.name, fileSize: file?.size });
     // 🚽 El pago del empleado de la Desagotadora (suele ser en efectivo) puede ir sin comprobante
-    const fileOptional = isPumpOut && type === 'Comprobante Ingreso';
+    const fileOptional = (isPumpOut && type === 'Comprobante Ingreso') || isCompensation;
     if (!file && !fileOptional) {
       toast.error("Por favor, adjunta un archivo de comprobante.");
       setIsSubmitting(false);
@@ -944,6 +948,7 @@ const AttachReceipt = () => {
             ...(type === 'Gasto Flota' && selectedFleetAsset ? { fleetAssetId: selectedFleetAsset } : {}),
             // 🚽 Gasto de la Desagotadora
             ...(isPumpOut && (isIncome ? type === "Comprobante Ingreso" : type !== "Gasto Fijo") ? { isPumpOut: true } : {}),
+            ...(isCompensation ? { pumpOutCompensation: true } : {}),
           };
 
           console.log('💰 Datos a enviar (Income/Expense):', incomeExpenseData);
@@ -1001,6 +1006,7 @@ const AttachReceipt = () => {
       setFinalInvoiceDetails(null);
       setIsGeneralTransaction(false);
       setIsPumpOut(false);
+      setPumpOutCompensation(false);
       setPaymentMethod(""); // 🆕 Limpiar método de pago
       setPaymentDate(new Date().toLocaleDateString('en-CA')); // 🆕 Resetear fecha de pago a hoy
       setPaymentDetails(""); // 🆕 Limpiar detalles del pago
@@ -1281,6 +1287,7 @@ const AttachReceipt = () => {
                   ? { title: '🚽 Comisión a favor del empleado de la Desagotadora', text: 'Se le acredita en la liquidación (se descuenta de lo que debe). Si solo se descuenta en la liquidación y no se le paga aparte, no hace falta cargarla: el saldo de la liquidación ya la incluye.' }
                   : { title: '🚽 Es de la Desagotadora (a cargo del empleado)', text: 'Lo paga la empresa por cuenta del empleado: pagos al empleado, vaciados u otros gastos que se le descuentan.' };
               return (
+                <div>
                 <label className={`flex items-start gap-3 rounded-lg border p-4 cursor-pointer transition-colors ${
                   isPumpOut ? 'border-cyan-500 bg-cyan-50' : 'border-gray-200 bg-white hover:bg-gray-50'
                 }`}>
@@ -1295,6 +1302,21 @@ const AttachReceipt = () => {
                     <span className="block text-xs text-gray-500 mt-0.5">{pumpOutCopy.text}</span>
                   </span>
                 </label>
+                {isPumpOut && type === 'Comisión Vendedor' && (
+                  <label className="mt-2 ml-8 flex items-start gap-2 rounded-lg border border-cyan-200 bg-white p-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pumpOutCompensation}
+                      onChange={(e) => setPumpOutCompensation(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 text-cyan-600 border-gray-300 rounded"
+                    />
+                    <span className="text-xs text-gray-700">
+                      <strong>No salió plata: se le descontó de lo que debía.</strong> No pide método de pago ni comprobante y no mueve el banco.
+                      Usá la fecha del mes de la liquidación donde se descontó.
+                    </span>
+                  </label>
+                )}
+                </div>
               );
             })()}
 
@@ -2479,7 +2501,7 @@ const AttachReceipt = () => {
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                  required
+                  required={!(isPumpOut && pumpOutCompensation && type === 'Comisión Vendedor')}
                 >
                   <option value="">Seleccionar método de pago...</option>
                   <optgroup label="🏦 Cuentas Bancarias">
