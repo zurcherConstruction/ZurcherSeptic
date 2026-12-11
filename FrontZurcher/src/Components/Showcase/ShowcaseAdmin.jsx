@@ -277,7 +277,10 @@ function ProjectEditor({ work, project, onClose, onSaved }) {
     if (!idWork) { setPhotos(project?.photos || []); return; }
     api.get(`showcase/admin/works/${idWork}/photos`)
       .then(({ data }) => {
-        setPhotos(data.photos);
+        // Sumar las fotos que se subieron desde el panel (no están entre las fotos de la obra)
+        const urls = new Set(data.photos.map(p => p.url));
+        const uploaded = (project?.photos || []).filter(p => !urls.has(p.url)).map(p => ({ ...p, stage: p.stage || null }));
+        setPhotos([...data.photos, ...uploaded]);
         if (!project) {
           const counts = {};
           setSelected(new Set(data.photos.filter(p => {
@@ -358,7 +361,7 @@ function ProjectEditor({ work, project, onClose, onSaved }) {
             {groups.map(([stage, list]) => (
               <div key={stage}>
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
-                  {STAGE_ES[stage] || stage} <span className="font-normal text-slate-400">({list.filter(p => selected.has(p.url)).length}/{list.length})</span>
+                  {STAGE_ES[stage] || stage || 'Subidas desde el panel'} <span className="font-normal text-slate-400">({list.filter(p => selected.has(p.url)).length}/{list.length})</span>
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
                   {list.map(p => {
@@ -585,7 +588,37 @@ const Modal = ({ title, subtitle, onClose, footer, children }) => (
   </div>
 );
 
-function BeforeAfterPicker({ projects, current, onClose, onSaved }) {
+// Subir fotos nuevas (buena calidad) directo desde el panel, sin pasar por el Gallery Manager
+function UploadButton({ category, projectId, onUploaded, label = 'Subir fotos' }) {
+  const [busy, setBusy] = useState(false);
+  const onChange = async (e) => {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    if (!files.length) return;
+    const fd = new FormData();
+    files.forEach(f => fd.append('files', f));
+    if (category) fd.append('category', category);
+    if (projectId) fd.append('projectId', projectId);
+    setBusy(true);
+    try {
+      const { data } = await api.post('showcase/admin/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      toast.success(files.length === 1 ? 'Foto subida' : `${files.length} fotos subidas`);
+      await onUploaded(data.photos || []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'No se pudieron subir las fotos');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-300 text-blue-700 bg-blue-50 text-sm font-semibold cursor-pointer hover:bg-blue-100 ${busy ? 'opacity-60 pointer-events-none' : ''}`}>
+      {busy ? <FaSyncAlt className="animate-spin" /> : <FaPlus />} {busy ? 'Subiendo…' : label}
+      <input type="file" accept="image/*" multiple className="hidden" onChange={onChange} disabled={busy} />
+    </label>
+  );
+}
+
+function BeforeAfterPicker({ projects, current, onClose, onSaved, onProjectsChanged }) {
   const [projectId, setProjectId] = useState(current?.project.id || projects[0]?.id || '');
   const project = projects.find(p => p.id === projectId);
   const [before, setBefore] = useState(current?.before.url || null);
@@ -643,7 +676,15 @@ function BeforeAfterPicker({ projects, current, onClose, onSaved }) {
             </button>
           ))}
         </div>
+        {project && (
+          <UploadButton projectId={project.id} label={`Subir foto de ${mode === 'before' ? 'ANTES' : 'DESPUÉS'}`}
+            onUploaded={async (uploaded) => {
+              await onProjectsChanged();
+              if (uploaded[0]) pick(uploaded[0].url); // la primera queda elegida para el lado activo
+            }} />
+        )}
       </div>
+      <p className="text-xs text-slate-500 -mt-2 mb-4">Las fotos que subas acá se guardan en buena calidad y quedan dentro de este proyecto.</p>
       {!project ? <div className="text-slate-400 text-sm">Primero agregá un proyecto.</div> : (
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
           {project.photos.map(ph => {
@@ -667,7 +708,7 @@ function BeforeAfterPicker({ projects, current, onClose, onSaved }) {
   );
 }
 
-function ServicePicker({ service, items, projects, onClose, onSaved }) {
+function ServicePicker({ service, items, projects, onClose, onSaved, onItemsChanged }) {
   // Fotos que se pueden usar: galería + fotos de todos los proyectos (sin repetir)
   const sources = useMemo(() => {
     const seen = new Set();
@@ -679,14 +720,22 @@ function ServicePicker({ service, items, projects, onClose, onSaved }) {
       list: add(p.photos.map(ph => ({ url: ph.url, thumb: ph.thumb, type: 'image' }))),
     }));
     const others = add(items.filter(i => i.fromWork));
-    if (others.length) groups.push({ label: 'Otras fotos de obras', list: others });
+    if (others.length) groups.push({ label: 'Subidas desde el panel y otras fotos de obras', list: others });
     return groups.filter(g => g.list.length);
   }, [items, projects, service.key]);
 
   const metaByUrl = useMemo(() => new Map(items.map(i => [i.url, i])), [items]);
-  const initial = useMemo(() => new Set(service.own.map(i => i.url)), [service]);
-  const [selected, setSelected] = useState(initial);
   const [cover, setCover] = useState(() => service.own.find(i => i.type === 'image' && i.featured)?.url || null);
+  // Las fotos subidas acá ya quedan en el servicio: se suman a "initial" para que destildarlas las saque
+  const [initial, setInitial] = useState(() => new Set(service.own.map(i => i.url)));
+  const [selected, setSelected] = useState(() => new Set(service.own.map(i => i.url)));
+  const onUploaded = async (uploaded) => {
+    const urls = uploaded.map(u => u.url);
+    setInitial(s => new Set([...s, ...urls]));
+    setSelected(s => new Set([...s, ...urls]));
+    if (!cover && urls[0]) setCover(urls[0]);
+    await onItemsChanged();
+  };
   const [saving, setSaving] = useState(false);
 
   const toggle = (url) => setSelected(s => { const n = new Set(s); if (n.has(url)) n.delete(url); else n.add(url); return n; });
@@ -729,7 +778,11 @@ function ServicePicker({ service, items, projects, onClose, onSaved }) {
         <button onClick={save} disabled={saving} className="px-5 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{saving ? 'Guardando…' : 'Guardar'}</button>
       </>}>
       <div className="space-y-6">
-        {sources.length === 0 && <div className="text-slate-400 text-sm">No hay fotos todavía. Subilas en el Gallery Manager o agregá proyectos.</div>}
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-blue-50/60 border border-blue-100 p-3">
+          <UploadButton category={service.key} label="Subir fotos nuevas" onUploaded={onUploaded} />
+          <span className="text-xs text-slate-600">Se guardan en buena calidad y quedan en este servicio. La primera pasa a ser la portada si todavía no elegiste una.</span>
+        </div>
+        {sources.length === 0 && <div className="text-slate-400 text-sm">No hay fotos todavía. Subí fotos nuevas, o cargalas en el Gallery Manager o en un proyecto.</div>}
         {sources.map(g => (
           <div key={g.label}>
             <div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
@@ -850,11 +903,11 @@ function PageTab({ projects, items, reloadProjects, reloadItems }) {
       </div>
 
       {pickingBA && (
-        <BeforeAfterPicker projects={projects} current={comparison}
+        <BeforeAfterPicker projects={projects} current={comparison} onProjectsChanged={reloadProjects}
           onClose={() => setPickingBA(false)} onSaved={() => { setPickingBA(false); reloadProjects(); }} />
       )}
       {service && (
-        <ServicePicker service={service} items={items} projects={projects}
+        <ServicePicker service={service} items={items} projects={projects} onItemsChanged={reloadItems}
           onClose={() => setService(null)} onSaved={() => { setService(null); reloadItems(); }} />
       )}
     </div>

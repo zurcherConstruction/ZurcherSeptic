@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { QueryTypes } = require('sequelize');
 const { ShowcaseItem, ShowcaseLink, ShowcaseProject, Image, conn } = require('../data');
 const { getShowcaseMedia, photoVariants } = require('../services/showcaseMedia');
+const { cloudinary } = require('../utils/cloudinaryConfig');
 
 const CATEGORIES = [
   'atu', 'conventional', 'drainfield', 'replacement', 'commercial', 'maintenance',
@@ -238,8 +239,9 @@ const saveItem = async (req, res) => {
     if (!url || typeof url !== 'string') return res.status(400).json({ success: false, message: 'Falta la URL' });
     const media = await getShowcaseMedia();
     const found = media.find(m => m.url === url);
-    // Fotos de obras (no están en la galería): se pueden etiquetar con un servicio
-    if (!found && !(await isWorkPhoto(url))) {
+    // Fotos de obras o subidas desde el panel (no están en la galería): se pueden etiquetar con un servicio
+    const known = found || (await ShowcaseItem.count({ where: { url } })) || (await isWorkPhoto(url));
+    if (!known) {
       return res.status(404).json({ success: false, message: 'Esa foto o video ya no está en la galería' });
     }
 
@@ -256,6 +258,51 @@ const saveItem = async (req, res) => {
   } catch (error) {
     console.error('❌ Portafolio: error guardando datos de la foto:', error);
     res.status(500).json({ success: false, message: 'No se pudo guardar' });
+  }
+};
+
+/**
+ * POST /showcase/admin/upload (multipart: files[], category?, projectId?)
+ * Sube fotos nuevas desde el panel, en buena calidad, a una carpeta propia (no a la galería).
+ *  - category → quedan en ese servicio
+ *  - projectId → se suman a las fotos de ese proyecto (para el antes y después)
+ */
+const UPLOAD_FOLDER = 'showcase_uploads';
+const uploadPhotos = async (req, res) => {
+  try {
+    const files = (req.files || []).filter(f => f.mimetype?.startsWith('image/'));
+    if (!files.length) return res.status(400).json({ success: false, message: 'Elegí al menos una foto (JPG, PNG o WebP)' });
+    const category = req.body.category ? cleanCategory(req.body.category) : null;
+    const project = req.body.projectId ? await ShowcaseProject.findByPk(req.body.projectId) : null;
+    if (req.body.projectId && !project) return res.status(404).json({ success: false, message: 'Proyecto no encontrado' });
+
+    const uploaded = [];
+    for (const file of files) {
+      // eslint-disable-next-line no-await-in-loop
+      const result = await new Promise((resolve, reject) => {
+        cloudinary.uploader.upload_stream({
+          folder: UPLOAD_FOLDER,
+          resource_type: 'image',
+          quality: 'auto:best',
+          transformation: [{ width: 2400, height: 2400, crop: 'limit' }],
+        }, (err, r) => (err ? reject(err) : resolve(r))).end(file.buffer);
+      });
+      uploaded.push({ url: result.secure_url, publicId: result.public_id });
+    }
+
+    if (category) {
+      await Promise.all(uploaded.map(u => ShowcaseItem.create({ url: u.url, publicId: u.publicId, resourceType: 'image', category })));
+    }
+    if (project) {
+      await project.update({ photos: [...(project.photos || []), ...uploaded.map(u => ({ url: u.url, stage: null }))] });
+    }
+    res.status(201).json({
+      success: true,
+      photos: uploaded.map(u => ({ url: u.url, type: 'image', stage: null, ...photoVariants(u.url) })),
+    });
+  } catch (error) {
+    console.error('❌ Portafolio: error subiendo fotos:', error);
+    res.status(500).json({ success: false, message: 'No se pudieron subir las fotos' });
   }
 };
 
@@ -498,6 +545,7 @@ module.exports = {
   showcaseLinkUrl,
   PUBLIC_SITE,
   _helpers: { cityOf, categoryOf },
+  uploadPhotos,
   searchWorks,
   workPhotos,
   listProjects,

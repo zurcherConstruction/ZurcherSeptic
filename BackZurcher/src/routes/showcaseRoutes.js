@@ -3,7 +3,11 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken } = require('../middleware/isAuth');
 const { allowRoles } = require('../middleware/byRol');
+const multer = require('multer');
 const c = require('../controllers/showcaseController');
+
+// Fotos subidas desde el panel (servicios / antes y después): en memoria, hasta 10 de 20 MB
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
 
 // Públicas (las ve el cliente)
 router.get('/', c.getShowcase);
@@ -16,6 +20,7 @@ const CURATE = ['owner', 'admin'];
 
 router.get('/admin/items', verifyToken, allowRoles(SHARE), c.listItems);
 router.put('/admin/items', verifyToken, allowRoles(CURATE), c.saveItem);
+router.post('/admin/upload', verifyToken, allowRoles(CURATE), upload.array('files', 10), c.uploadPhotos);
 router.get('/admin/works', verifyToken, allowRoles(CURATE), c.searchWorks);
 router.get('/admin/works/:idWork/photos', verifyToken, allowRoles(CURATE), c.workPhotos);
 router.get('/admin/projects', verifyToken, allowRoles(SHARE), c.listProjects);
