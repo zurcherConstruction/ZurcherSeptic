@@ -23,6 +23,13 @@ const FINISHED = 'trabajo cubierto';
 const coverOf = (project) =>
   project.photos.find(p => p.stage === INSTALLED) || project.photos.find(p => p.stage === FINISHED) || project.photos[0];
 
+// Versión de la foto para verla grande: la original sin agrandar (c_limit), mejor calidad de compresión
+// y un poco de nitidez. Las fotos que no son de Cloudinary quedan como están.
+const crisp = (url) => {
+  const m = String(url || '').match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:(?:w|h|c|q|f|e|g|ar|dpr)_[^/,]*(?:,[^/]*)?\/)?(.*)$/);
+  return m ? `${m[1]}c_limit,w_1600,q_auto:good,e_sharpen:60,f_auto/${m[2]}` : url;
+};
+
 const formatDuration = (s) => {
   if (!s) return null;
   const m = Math.floor(s / 60);
@@ -138,12 +145,16 @@ function Lightbox({ slides, index, onClose, onIndex }) {
 }
 
 // ── Antes / después con barra deslizable ────────────────────────────────────
+// Las fotos de obra se suben chicas (≈1280 px, comprimidas en el celular): se muestran a un tamaño
+// que no las estire de más, y con la forma de la foto (vertical u horizontal) para no recortar y ampliar.
 function BeforeAfter({ before, after }) {
   const [pos, setPos] = useState(50);
+  const [portrait, setPortrait] = useState(false);
+  const onLoad = (e) => setPortrait(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.05);
   return (
-    <div className="relative w-full aspect-[4/3] md:aspect-[16/9] rounded-3xl overflow-hidden shadow-2xl select-none bg-slate-800">
-      <img src={after} alt="After" className="absolute inset-0 w-full h-full object-cover" draggable={false} />
-      <img src={before} alt="Before" className="absolute inset-0 w-full h-full object-cover"
+    <div className={`relative mx-auto w-full rounded-3xl overflow-hidden shadow-2xl select-none bg-slate-800 ${portrait ? 'max-w-md aspect-[3/4]' : 'max-w-4xl aspect-[4/3]'}`}>
+      <img src={crisp(after)} alt="After" onLoad={onLoad} className="absolute inset-0 w-full h-full object-cover" draggable={false} />
+      <img src={crisp(before)} alt="Before" className="absolute inset-0 w-full h-full object-cover"
         style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} draggable={false} />
       <span className="absolute top-4 left-4 bg-black/60 text-white text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full backdrop-blur">Before</span>
       <span className="absolute top-4 right-4 bg-cyan-400 text-slate-900 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full">After</span>
@@ -542,7 +553,7 @@ export default function ShowcasePage() {
           <Reveal>
             <SectionTitle kicker="Before & after" title="See the difference" text="Drag the slider to compare the property before we started and after the job was done." />
           </Reveal>
-          <Reveal delay={150} className="mt-10">
+          <Reveal delay={150} className="mt-10 text-center">
             <BeforeAfter before={comparison.before} after={comparison.after} />
             <button onClick={() => openProject(comparison.project)} className="mt-4 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
               <FaExpand className="text-cyan-300" /> {comparison.project.title}{comparison.project.city ? ` · ${comparison.project.city}, FL` : ''}
