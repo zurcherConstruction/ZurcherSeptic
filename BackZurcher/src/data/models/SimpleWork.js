@@ -1,4 +1,4 @@
-const { DataTypes } = require('sequelize');
+const { DataTypes, QueryTypes } = require('sequelize');
 
 /**
  * SimpleWork - Modelo para trabajos varios (no-sépticos)
@@ -400,17 +400,22 @@ module.exports = (sequelize) => {
   };
 
   // 🔢 Método estático para generar número de trabajo
+  // Usa el número más alto existente del año (no la cantidad de registros):
+  // si se elimina un trabajo, contar daría un número que ya existe.
   SimpleWork.generateWorkNumber = async function() {
     const year = new Date().getFullYear();
-    const count = await SimpleWork.count({
-      where: sequelize.where(
-        sequelize.fn('EXTRACT', sequelize.literal('YEAR FROM "createdAt"')), 
-        year
-      )
-    });
-    
-    const nextNumber = (count + 1).toString().padStart(3, '0');
-    return `SW-${year}-${nextNumber}`;
+    const prefix = `SW-${year}-`;
+    const [row] = await sequelize.query(
+      `SELECT MAX(CAST(SUBSTRING("workNumber" FROM :start) AS INTEGER)) AS "maxNum"
+         FROM "SimpleWork"
+        WHERE "workNumber" ~ :pattern`,
+      {
+        replacements: { start: prefix.length + 1, pattern: `^SW-${year}-[0-9]+$` },
+        type: QueryTypes.SELECT
+      }
+    );
+    const nextNumber = ((Number(row && row.maxNum) || 0) + 1).toString().padStart(3, '0');
+    return `${prefix}${nextNumber}`;
   };
 
   // 🔗 Definir asociaciones
