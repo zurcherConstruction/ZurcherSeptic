@@ -16,7 +16,7 @@ const getMonthlyExpenses = async (req, res) => {
     // 🚫 Excluir también 'Gasto Fijo' que se gestiona en la tabla FixedExpense
     let generalExpensesWhere = {
       typeExpense: {
-        [Op.in]: ['Gastos Generales', 'Gasto Flota', 'Publicidad', 'Otro']
+        [Op.in]: ['Gastos Generales', 'Gasto Flota', 'Publicidad', 'Abogados', 'Otro']
       },
       workId: null,                // excluir gastos vinculados a works (se ven en el perfil del work)
       // 🚗 Los gastos de flota SIEMPRE se incluyen aquí (aunque vengan de un pago de invoice de proveedor),
@@ -220,6 +220,14 @@ const getMonthlyExpenses = async (req, res) => {
           partial: 0,
           items: []
         },
+        legalExpenses: {
+          count: 0,
+          total: 0,
+          paid: 0,
+          unpaid: 0,
+          partial: 0,
+          items: []
+        },
         otherExpenses: {
           count: 0,
           total: 0,
@@ -240,6 +248,7 @@ const getMonthlyExpenses = async (req, res) => {
       const isContractor      = expense.typeExpense === 'Subcontratista';
       const isAdvertising     = expense.typeExpense === 'Publicidad';
       const isOther           = expense.typeExpense === 'Otro';
+      const isLegal           = expense.typeExpense === 'Abogados';
 
       if (monthlyData[expenseMonth]) {
         const fleetCompany = expense.fleetAsset
@@ -254,6 +263,8 @@ const getMonthlyExpenses = async (req, res) => {
             ? monthlyData[expenseMonth].contractorExpenses
             : isAdvertising
               ? monthlyData[expenseMonth].advertisingExpenses
+              : isLegal
+                ? monthlyData[expenseMonth].legalExpenses
               : isOther
                 ? monthlyData[expenseMonth].otherExpenses
                 : monthlyData[expenseMonth].generalExpenses;
@@ -281,8 +292,8 @@ const getMonthlyExpenses = async (req, res) => {
           paidAmount: parseFloat(expense.paidAmount || 0),
           paymentMethod: expense.paymentMethod,
           pendingAmount: amount - parseFloat(expense.paidAmount || 0),
-          type: isFleetExpense ? 'fleet' : isContractor ? 'contractor' : isAdvertising ? 'advertising' : isOther ? 'other' : 'general',
-          category: isFleetExpense ? 'Gasto Vehículos/Máquinas' : isContractor ? 'Subcontratista' : isAdvertising ? 'Publicidad' : isOther ? 'Otro' : 'Gastos Generales',
+          type: isFleetExpense ? 'fleet' : isContractor ? 'contractor' : isAdvertising ? 'advertising' : isLegal ? 'legal' : isOther ? 'other' : 'general',
+          category: isFleetExpense ? 'Gasto Vehículos/Máquinas' : isContractor ? 'Subcontratista' : isAdvertising ? 'Publicidad' : isLegal ? 'Abogados' : isOther ? 'Otro' : 'Gastos Generales',
           createdAt: expense.createdAt,
           createdByName: expense.Staff?.name || 'N/A',
           fleetAssetInfo: isFleetExpense && expense.fleetAsset ? {
@@ -350,7 +361,7 @@ const getMonthlyExpenses = async (req, res) => {
 
     // 6. CALCULAR TOTALES MENSUALES
     Object.values(monthlyData).forEach(monthData => {
-      monthData.totalMonth = monthData.generalExpenses.total + monthData.fixedExpenses.total + monthData.fleetExpenses.total + monthData.contractorExpenses.total + monthData.advertisingExpenses.total + monthData.otherExpenses.total;
+      monthData.totalMonth = monthData.generalExpenses.total + monthData.fixedExpenses.total + monthData.fleetExpenses.total + monthData.contractorExpenses.total + monthData.advertisingExpenses.total + monthData.legalExpenses.total + monthData.otherExpenses.total;
       
       // Ordenar items por fecha
       monthData.generalExpenses.items.sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -364,12 +375,13 @@ const getMonthlyExpenses = async (req, res) => {
       fleetExpenses:        Object.values(monthlyData).reduce((sum, month) => sum + month.fleetExpenses.total, 0),
       contractorExpenses:   Object.values(monthlyData).reduce((sum, month) => sum + month.contractorExpenses.total, 0),
       advertisingExpenses:  Object.values(monthlyData).reduce((sum, month) => sum + month.advertisingExpenses.total, 0),
+      legalExpenses:        Object.values(monthlyData).reduce((sum, month) => sum + month.legalExpenses.total, 0),
       otherExpenses:        Object.values(monthlyData).reduce((sum, month) => sum + month.otherExpenses.total, 0),
       totalYear: 0
     };
 
     if (yearTotals) {
-      yearTotals.totalYear = yearTotals.generalExpenses + yearTotals.fixedExpenses + yearTotals.fleetExpenses + yearTotals.contractorExpenses + yearTotals.advertisingExpenses + yearTotals.otherExpenses;
+      yearTotals.totalYear = yearTotals.generalExpenses + yearTotals.fixedExpenses + yearTotals.fleetExpenses + yearTotals.contractorExpenses + yearTotals.advertisingExpenses + yearTotals.legalExpenses + yearTotals.otherExpenses;
     }
 
     res.status(200).json({

@@ -28,7 +28,7 @@ import Toast from 'react-native-toast-message';
 // 🆕 Importar sistema de autosave y offline
 import { startAutosave, stopAutosave, forceSave } from '../utils/autosaveMobile';
 import { getOfflineForm, clearOfflineData } from '../utils/offlineStorageMobile';
-import { queueImageUpload, processQueue, getQueueStatus } from '../utils/imageUploadQueue';
+import { queueImageUpload, processQueue, getQueueStatus, isInQueue, removeQueueItems, waitForQueueIdle } from '../utils/imageUploadQueue';
 
 // 🚀 SISTEMA DE UPLOADS INTELIGENTE
 import UploadManager from '../utils/UploadManager';
@@ -211,6 +211,9 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
     // Generales
     general_notes: '',
   });
+  const formDataRef = useRef(formData);
+  useEffect(() => { formDataRef.current = formData; }, [formData]);
+
 
   // Media files storage (campo -> array de archivos) - igual que el frontend web
   const [files, setFiles] = useState({});
@@ -246,7 +249,7 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
     // Iniciar autosave cada 30 segundos
     const cleanup = startAutosave(
       visit.id,
-      () => formData, // Getter del formData actual
+      () => formDataRef.current, // Getter del formData ACTUAL (con () => formData quedaba el del momento de abrir)
       30000 // 30 segundos
     );
 
@@ -617,6 +620,13 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
             );
             const cloudinaryUrl = uploadResult?.mediaUrl;
             const mediaId = uploadResult?.mediaId;
+
+            // ⚠️ Marcar como subida SOLO si de verdad se subió. Antes se marcaba siempre, aunque
+            // la subida fallara, y al completar la visita la foto NO se mandaba ("ya está en el servidor").
+            const stillQueued = await isInQueue(queueItemId);
+            if (!uploadResult && stillQueued) {
+              return; // sigue pendiente → se manda con el formulario al completar
+            }
             
             // Marcar imagen como subida y actualizar URI a Cloudinary
             setFiles(prev => ({
@@ -1045,6 +1055,31 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
       }
 
       setSubmitting(true);
+
+      // 📸 Fotos que pasaron por la cola de subida:
+      //  - si ya no están en la cola → se subieron → no mandarlas de nuevo
+      //  - si siguen en la cola → NO se subieron → sacarlas de la cola y mandarlas con el formulario
+      await waitForQueueIdle();
+      const filesToSend = {};
+      const queueIdsToSend = [];
+      for (const fieldName of Object.keys(files)) {
+        const list = [];
+        for (const f of (files[fieldName] || [])) {
+          if (f && !f.isExisting && f.queueId) {
+            if (await isInQueue(f.queueId)) {
+              queueIdsToSend.push(f.queueId);
+              list.push(f);
+            } else {
+              list.push({ ...f, isExisting: true, queued: false });
+            }
+          } else {
+            list.push(f);
+          }
+        }
+        filesToSend[fieldName] = list;
+      }
+      await removeQueueItems(queueIdsToSend);
+
       const token = await AsyncStorage.getItem('token');
       
       // Usar la misma lógica que axios.js para determinar el API_URL
@@ -1068,8 +1103,8 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
       const fileFieldMapping = {};
       
       // Agregar archivos asociados a campos específicos
-      Object.keys(files).forEach(fieldName => {
-        const fieldFiles = files[fieldName];
+      Object.keys(filesToSend).forEach(fieldName => {
+        const fieldFiles = filesToSend[fieldName];
         if (fieldFiles && fieldFiles.length > 0) {
           fieldFiles.forEach((file, index) => {
             // NO volver a subir archivos que ya existen en Cloudinary (isExisting: true)
@@ -1274,11 +1309,10 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
           console.error('❌ Error en upload:', error);
           setSubmitting(false);
           
-          let errorMessage = 'Error enviando formulario';
+          // Solo llegan acá los rechazos del servidor (4xx); los fallos de conexión se guardan solos
+          let errorMessage = error.response?.data?.message || 'Error enviando formulario';
           if (error.response?.status === 401) {
             errorMessage = 'Sesión expirada, por favor inicie sesión nuevamente';
-          } else if (error.code === 'NETWORK_ERROR') {
-            errorMessage = 'Error de conexión. El formulario se reintentará automáticamente';
           }
           
           Alert.alert('Error', errorMessage);
@@ -1318,6 +1352,14 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
       
       if (result.success) {
         // Upload exitoso
+      } else if (result.reason === 'saved_for_later') {
+        setSubmitting(false);
+        Alert.alert(
+          '📡 Se guardó en el celular',
+          'No se pudo enviar ahora (señal débil o falla del servidor). La visita y TODAS sus fotos quedaron guardadas ' +
+          'en el celular y se envían solas cuando haya conexión. No borres la app ni cierres sesión hasta que se envíe.',
+          [{ text: 'OK', onPress: () => navigation.goBack() }]
+        );
       } else if (result.reason === 'no_connection') {
         Alert.alert(
           '📡 Sin Conexión',

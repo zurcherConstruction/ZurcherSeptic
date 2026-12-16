@@ -1075,6 +1075,7 @@ const getExpenseTypes = async (req, res) => {
       'Subcontratista',
       'Publicidad',
       'NOC',
+      'Abogados',
       'Otro'
     ];
     

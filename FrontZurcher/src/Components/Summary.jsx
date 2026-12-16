@@ -248,6 +248,7 @@ const Summary = () => {
         'Gasto Flota',
         'Subcontratista',
         'NOC',
+        'Abogados',
         'Otro'
       ];
       return expenseTypesLinkedToWork.includes(data?.typeExpense) || !!data?.workId || !!data?.simpleWorkId;

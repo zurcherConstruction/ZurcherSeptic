@@ -40,6 +40,7 @@ module.exports = (sequelize) => {
             'Factura Custom Invoice', // 🆕 Para pagos de Custom Invoices
             'Publicidad', // 🆕
             'NOC', // 🆕
+            'Abogados', // ⚖️
             'Otro' // 🆕
         ),
         allowNull: false,

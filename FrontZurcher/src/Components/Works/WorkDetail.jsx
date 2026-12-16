@@ -2942,28 +2942,9 @@ const handleUploadInstalledImage = async () => {
                         (quickInspectionType === 'initial' && hasApprovedInitialInspection) ||
                         (quickInspectionType === 'final' && hasApprovedFinalInspection);
                       
-                      // ✅ Validación: No permitir inspección final si no hay pago del Final Invoice
-                      if (quickInspectionType === 'final') {
-                        // Buscar receipts asociados a pagos del Final Invoice
-                        // Los receipts de Final Invoice tienen relatedModel === 'FinalInvoice'
-                        const hasFinalInvoicePayment = allReceipts?.some(r => 
-                          r.relatedModel === 'FinalInvoice'
-                        );
-                        
-                        // También verificar si el Final Invoice existe y está pagado
-                        const finalInvoicePaid = work?.finalInvoice?.status === 'paid';
-                        
-                        console.log('🔍 [Validación Final Invoice] hasFinalInvoicePayment:', hasFinalInvoicePayment);
-                        console.log('🔍 [Validación Final Invoice] finalInvoicePaid:', finalInvoicePaid);
-                        console.log('🔍 [Validación Final Invoice] finalInvoice:', work?.finalInvoice);
-                        
-                        if (!hasFinalInvoicePayment && !finalInvoicePaid) {
-                          alert('⚠️ ERROR: No se puede registrar el resultado de la inspección final.\n\nDebe existir un comprobante de pago del Final Invoice antes de subir el resultado de la inspección final.\n\nPor favor, asegúrate de que el cliente haya pagado el Final Invoice y que el comprobante esté cargado en el sistema.');
-                          setQuickInspectionLoading(false);
-                          return;
-                        }
-                      }
-                      
+                      // Ya no se bloquea la inspección final sin pago del Final Invoice:
+                      // el backend crea una orden automática en "Mis órdenes" con lo que falte.
+
                       if (!quickInspectionFile) return alert('Debes subir una imagen o PDF.');
                       setQuickInspectionLoading(true);
                       try {

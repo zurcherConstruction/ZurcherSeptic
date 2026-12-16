@@ -8,6 +8,8 @@ const EVENT_TYPES = [
   { key: 'installed_fee',                    label: 'Sistema instalado – pagar fee de inspección',   category: 'Obras' },
   { key: 'initial_inspection_approved',      label: 'Inspección inicial aprobada – ATU: cargar docs finales', category: 'Obras' },
   { key: 'covered',                          label: 'Obra tapada – enviar invoice final',            category: 'Obras' },
+  { key: 'inspection_missing_initial',       label: 'Inspección inicial cargada sin compra de materiales – orden automática', category: 'Obras' },
+  { key: 'inspection_missing_final',         label: 'Inspección final cargada sin pago del Final Invoice – orden automática', category: 'Obras' },
 
   // ── Presupuestos ────────────────────────────────────────────────────────
   { key: 'budgetCreated',                    label: 'Presupuesto creado – listo para enviar',        category: 'Presupuestos' },

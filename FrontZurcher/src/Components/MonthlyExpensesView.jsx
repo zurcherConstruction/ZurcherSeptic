@@ -25,6 +25,7 @@ const MonthlyExpensesView = () => {
   const [exportOptions, setExportOptions] = useState({
     generales: true,
     publicidad: true,
+    abogados: true,
     flota: true,
     fijos: true,
     otros: true,
@@ -220,6 +221,23 @@ const MonthlyExpensesView = () => {
       hasSheets = true;
     }
 
+    // ── Hoja: Abogados ───────────────────────────────────────
+    if (opts.abogados && monthData.legalExpenses?.items?.length > 0) {
+      const rows = monthData.legalExpenses.items.map(item => ({
+        'Fecha':          item.date,
+        'Proveedor':      item.vendor || '',
+        'Notas':          item.notes || '',
+        'Método de pago': item.paymentMethod || '',
+        'Monto ($)':      parseFloat(item.amount),
+        'Estado':         item.status === 'paid' ? 'Pagado' : item.status === 'pending' ? 'Pendiente' : (item.status || ''),
+        'Cargado por':    item.createdByName || '',
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 12 }, { wch: 25 }, { wch: 35 }, { wch: 20 }, { wch: 12 }, { wch: 18 }, { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, ws, 'Abogados');
+      hasSheets = true;
+    }
+
     // ── Hoja 3: Gasto Flota ──────────────────────────────────────
     if (opts.flota && monthData.fleetExpenses.items.length > 0) {
       const rows = monthData.fleetExpenses.items.map(item => ({
@@ -275,12 +293,14 @@ const MonthlyExpensesView = () => {
       const resumenRows = [];
       if (opts.generales)   resumenRows.push({ 'Categoría': 'Gastos Generales', 'Total ($)': monthData.generalExpenses.total });
       if (opts.publicidad)  resumenRows.push({ 'Categoría': 'Publicidad',       'Total ($)': monthData.advertisingExpenses?.total || 0 });
+      if (opts.abogados)    resumenRows.push({ 'Categoría': 'Abogados',         'Total ($)': monthData.legalExpenses?.total || 0 });
       if (opts.flota)       resumenRows.push({ 'Categoría': 'Gasto Flota',      'Total ($)': monthData.fleetExpenses.total });
       if (opts.fijos)       resumenRows.push({ 'Categoría': 'Gastos Fijos',     'Total ($)': monthData.fixedExpenses.total });
       if (opts.otros)       resumenRows.push({ 'Categoría': 'Otros Gastos',     'Total ($)': monthData.otherExpenses?.total || 0 });
       const totalSelected =
         (opts.generales  ? monthData.generalExpenses.total             : 0) +
         (opts.publicidad ? (monthData.advertisingExpenses?.total || 0) : 0) +
+        (opts.abogados   ? (monthData.legalExpenses?.total     || 0) : 0) +
         (opts.flota      ? monthData.fleetExpenses.total               : 0) +
         (opts.fijos      ? monthData.fixedExpenses.total               : 0) +
         (opts.otros      ? (monthData.otherExpenses?.total       || 0) : 0);
@@ -443,7 +463,7 @@ const MonthlyExpensesView = () => {
                           📅 {month.monthName} {data.year || selectedYear}
                         </h3>
                         <p className="text-sm text-gray-600">
-                          {month.generalExpenses.count + month.fleetExpenses.count + (month.contractorExpenses?.count || 0) + month.fixedExpenses.count} gastos registrados
+                          {month.generalExpenses.count + month.fleetExpenses.count + (month.contractorExpenses?.count || 0) + (month.advertisingExpenses?.count || 0) + (month.legalExpenses?.count || 0) + (month.otherExpenses?.count || 0) + month.fixedExpenses.count} gastos registrados
                         </p>
                       </div>
                       <div className="text-right">
@@ -609,6 +629,71 @@ const MonthlyExpensesView = () => {
                                     </div>
                                     {item.receipts && item.receipts.length > 0 && (
                                       <button onClick={() => setReceiptViewer(item.receipts[0])} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 bg-purple-100 hover:bg-purple-200 px-2 py-1 rounded transition-colors ml-3">
+                                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                        </svg>
+                                        Ver
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Abogados - Sección desplegable */}
+                    {month.legalExpenses?.count > 0 && (
+                      <div className="border border-slate-200 rounded-lg overflow-hidden">
+                        <button
+                          onClick={() => toggleSection(`abogados-${month.month}`)}
+                          className="w-full bg-slate-200 hover:bg-slate-100 px-6 py-4 flex items-center justify-between transition-colors"
+                        >
+                          <div className="flex items-center gap-4">
+                            <div className="w-10 h-10 bg-amber-600 rounded-lg flex items-center justify-center flex-shrink-0">
+                              <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" />
+                              </svg>
+                            </div>
+                            <div className="text-left">
+                              <h4 className="text-lg font-semibold text-gray-900">
+                                Abogados ({month.legalExpenses.count})
+                              </h4>
+                              <p className="text-sm text-gray-600">
+                                Pagados: {formatCurrency(month.legalExpenses.paid || 0)} •
+                                Pendientes: {formatCurrency(month.legalExpenses.unpaid || 0)}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <div className="text-xl font-bold text-amber-600">
+                              {formatCurrency(month.legalExpenses.total)}
+                            </div>
+                            <svg className={`h-5 w-5 text-gray-400 transition-transform ${expandedSections[`abogados-${month.month}`] ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                            </svg>
+                          </div>
+                        </button>
+                        {expandedSections[`abogados-${month.month}`] && (
+                          <div className="border-t border-amber-200 bg-white">
+                            <div className="p-6 space-y-3">
+                              {month.legalExpenses.items.map((item, index) => (
+                                <div key={index} className="bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-100 rounded-lg p-4">
+                                  <div className="flex items-start justify-between">
+                                    <div className="flex-1">
+                                      <div className="flex items-center gap-3 mb-1">
+                                        <span className="text-lg font-bold text-amber-700">{formatCurrency(item.amount)}</span>
+                                        <span className="text-sm text-gray-500">{formatDateMDY ? formatDateMDY(item.date) : item.date}</span>
+                                      </div>
+                                      {item.vendor && <p className="text-sm font-medium text-gray-700">{item.vendor}</p>}
+                                      {item.notes && <p className="text-sm text-gray-600 mt-1">{item.notes}</p>}
+                                      <p className="text-xs text-gray-400 mt-1">Cargado por: {item.createdByName}</p>
+                                    </div>
+                                    {item.receipts && item.receipts.length > 0 && (
+                                      <button onClick={() => setReceiptViewer(item.receipts[0])} className="flex items-center gap-1 text-xs text-amber-600 hover:text-amber-800 bg-amber-100 hover:bg-amber-200 px-2 py-1 rounded transition-colors ml-3">
                                         <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -1064,6 +1149,7 @@ const MonthlyExpensesView = () => {
               {[
                 { key: 'generales',  label: 'Gastos Generales' },
                 { key: 'publicidad', label: 'Publicidad' },
+                { key: 'abogados',   label: 'Abogados' },
                 { key: 'flota',      label: 'Gasto Flota' },
                 { key: 'fijos',      label: 'Gastos Fijos' },
                 { key: 'otros',      label: 'Otros Gastos' },

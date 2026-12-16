@@ -1122,6 +1122,8 @@ const completeMaintenanceVisit = async (req, res) => {
     const { visitId } = req.params;
     const files = req.files; // Objeto con arrays por fieldname cuando usamos upload.fields()
     const currentUserId = req.staff?.id;
+    let completeRequested = false;
+    const uploadErrors = []; // archivos que no se pudieron subir en este envío
 
     // Extraer todos los campos del formulario
     const {
@@ -1325,8 +1327,10 @@ const completeMaintenanceVisit = async (req, res) => {
     if (markAsCompleted === 'true' || markAsCompleted === true) {
       // Usar la fecha seleccionada por el usuario, o la fecha actual si no se proporcionó
       visit.actualVisitDate = actualVisitDate || new Date().toISOString().split('T')[0];
-      visit.status = 'completed';
-      visit.completed_by_staff_id = currentUserId;
+      // ⚠️ NO se marca completada acá: primero se suben los archivos.
+      // Si algún archivo falla, la visita queda abierta para reintentar (antes quedaba
+      // "completada" sin fotos y el técnico ya no podía volver a enviarla).
+      completeRequested = true;
     } else {
       // Guardar progreso sin completar - guardar la fecha si se proporcionó
       if (actualVisitDate) {
@@ -1384,6 +1388,7 @@ const completeMaintenanceVisit = async (req, res) => {
             })
             .catch((error) => {
               console.error(`❌ Error subiendo muestra ${i + 1}:`, error);
+              uploadErrors.push(`muestra ${i + 1}`);
             })
         );
       }
@@ -1458,7 +1463,7 @@ const completeMaintenanceVisit = async (req, res) => {
         
       } catch (error) {
         console.error('❌ Error subiendo video del sistema:', error);
-        // No fallar todo el proceso si el video falla
+        uploadErrors.push('video del sistema');
       }
     } else {
       console.log('⚠️ No se recibió video del sistema en esta llamada');
@@ -1527,6 +1532,7 @@ const completeMaintenanceVisit = async (req, res) => {
         
       } catch (error) {
         console.error('❌ Error subiendo imagen final del sistema:', error);
+        uploadErrors.push('imagen final del sistema');
       }
     } else if (markAsCompleted === 'true' || markAsCompleted === true) {
       // ⚠️ Si se está completando pero no hay imagen, advertir
@@ -1551,6 +1557,7 @@ const completeMaintenanceVisit = async (req, res) => {
     if (maintenanceFiles.length > 0) {
       for (let i = 0; i < maintenanceFiles.length; i++) {
         const file = maintenanceFiles[i];
+        try {
         // ✅ Obtener el fieldName del mapping usando el ÍNDICE en lugar del nombre
         // Esto evita colisiones cuando hay múltiples archivos con el mismo nombre
         const fieldName = parsedFileMapping[i] || parsedFileMapping[file.originalname] || 'general';
@@ -1653,7 +1660,55 @@ const completeMaintenanceVisit = async (req, res) => {
         });
         uploadedMedia.push(newMedia);
         console.log(`✅ Archivo guardado: ${uniqueOriginalName} en campo ${fieldName}`);
+        } catch (fileError) {
+          console.error(`❌ Error subiendo ${file.originalname}:`, fileError?.message || fileError);
+          uploadErrors.push(file.originalname);
+        }
       }
+    }
+
+    // ❌ Si algún archivo falló: deshacer los de ESTE envío (para que al reintentar no queden
+    // duplicados) y NO marcar la visita como completada. Las respuestas del formulario ya quedaron guardadas.
+    if (uploadErrors.length > 0) {
+      for (const media of uploadedMedia) {
+        try {
+          if (media.publicId) await deleteFromCloudinary(media.publicId);
+        } catch (e) {
+          console.warn('⚠️ No se pudo borrar de Cloudinary al deshacer:', media.publicId, e?.message);
+        }
+        await media.destroy().catch(() => {});
+      }
+      console.error(`❌ Visita ${visit.id}: ${uploadErrors.length} archivo(s) no se subieron. No se marca completada.`);
+      return res.status(502).json({
+        error: true,
+        uploadFailed: true,
+        failedFiles: uploadErrors,
+        message: `No se pudieron subir ${uploadErrors.length} archivo(s) (${uploadErrors.slice(0, 3).join(', ')}${uploadErrors.length > 3 ? '...' : ''}). ` +
+          'Las respuestas quedaron guardadas, pero la visita NO se marcó como completada. Volvé a enviarla.',
+      });
+    }
+
+    // 🛡️ Un técnico no puede completar una visita sin ninguna foto en el servidor
+    // (protege también a las versiones viejas de la app, que podían mandar solo las respuestas
+    // creyendo que las fotos ya estaban subidas). Owner/admin quedan exentos para corregir visitas viejas.
+    if (completeRequested && !['owner', 'admin'].includes(req.staff?.role)) {
+      const mediaCount = await MaintenanceMedia.count({ where: { maintenanceVisitId: visit.id } });
+      if (mediaCount === 0 && !visit.final_system_image_url) {
+        console.error(`❌ Visita ${visit.id}: intento de completar sin ninguna foto en el servidor`);
+        return res.status(400).json({
+          error: true,
+          noPhotos: true,
+          message: 'La visita no tiene fotos en el servidor (no se subieron). Las respuestas quedaron guardadas, ' +
+            'pero NO se completó. Volvé a agregar las fotos y enviá de nuevo.',
+        });
+      }
+    }
+
+    // ✅ Todo subió bien → recién ahora se marca como completada
+    if (completeRequested) {
+      visit.status = 'completed';
+      visit.completed_by_staff_id = currentUserId;
+      await visit.save();
     }
 
     // Obtener la visita actualizada con todas las relaciones
@@ -1978,6 +2033,17 @@ const uploadMaintenanceImage = async (req, res) => {
     }
 
     console.log(`✅ [uploadMaintenanceImage] ${uploadedMedia.length}/${files.length} archivos subidos exitosamente`);
+
+    // ⚠️ Si no se pudo subir alguno, NO responder OK: la app tomaba el 200 como éxito, sacaba la foto
+    // de la cola y BORRABA el archivo del celular (así se perdieron las fotos del 27/11 con Cloudinary caído).
+    if (uploadedMedia.length < files.length) {
+      return res.status(502).json({
+        error: true,
+        message: `Solo se subieron ${uploadedMedia.length} de ${files.length} imagen(es). Se reintentará.`,
+        uploadedMedia,
+        visitId,
+      });
+    }
 
     res.status(200).json({
       message: `${uploadedMedia.length} imagen(es) subida(s) exitosamente.`,

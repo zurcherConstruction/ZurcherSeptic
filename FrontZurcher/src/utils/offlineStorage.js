@@ -155,7 +155,12 @@ const compressImage = (file, maxWidth = 1280, maxHeight = 720, quality = 0.6) =>
 /**
  * 💾 Guardar formulario en IndexedDB (modo offline)
  */
-export const saveFormOffline = async (visitId, formData, files = {}) => {
+// options.kind:
+//  - "submit"   (default): el técnico envió el formulario (con fotos). Reemplaza los archivos guardados
+//                antes para esa visita (el envío trae el juego completo) → no se duplican fotos.
+//  - "autosave": guardado automático sin archivos. NUNCA pisa un envío pendiente.
+export const saveFormOffline = async (visitId, formData, files = {}, options = {}) => {
+  const kind = options.kind || 'submit';
   try {
     // Validaciones iniciales
     if (!visitId) {
@@ -175,12 +180,37 @@ export const saveFormOffline = async (visitId, formData, files = {}) => {
 
     const db = await initDB();
 
+    // ¿Ya hay un envío pendiente para esta visita?
+    const existing = await new Promise((resolve) => {
+      const req = db.transaction([STORES.FORMS], 'readonly').objectStore(STORES.FORMS).get(visitId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+    if (kind === 'autosave' && existing && (existing.kind || 'submit') === 'submit') {
+      console.log('⏭️ Autoguardado offline omitido: hay un envío pendiente para esta visita');
+      return { success: true, skipped: true, savedFiles: 0 };
+    }
+
+    // Un envío nuevo reemplaza los archivos guardados antes (evita fotos duplicadas)
+    if (kind === 'submit') {
+      await new Promise((resolve) => {
+        const tx = db.transaction([STORES.FILES], 'readwrite');
+        const store = tx.objectStore(STORES.FILES);
+        const req = store.index('visitId').getAllKeys(visitId);
+        req.onsuccess = () => { (req.result || []).forEach(key => store.delete(key)); };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
     // Guardar datos del formulario
     const formRecord = {
       visitId,
       formData,
+      kind,
       timestamp: Date.now(),
-      status: 'pending', // pending, syncing, synced, error
+      status: 'pending', // pending, syncing, synced, error, rejected
+      attempts: 0,
       lastModified: new Date().toISOString()
     };
 
@@ -409,13 +439,24 @@ export const getPendingForms = async () => {
     const db = await initDB();
     const transaction = db.transaction([STORES.FORMS], 'readonly');
     const store = transaction.objectStore(STORES.FORMS);
-    const index = store.index('status');
     
     return new Promise((resolve, reject) => {
-      const request = index.getAll('pending');
-      
+      // Antes solo devolvía "pending": si un envío fallaba una vez ("error") o se cortaba a la mitad
+      // ("syncing", ej. se cerró la app), no se reintentaba NUNCA y las fotos quedaban trabadas.
+      const request = store.getAll();
+
       request.onsuccess = () => {
-        resolve(request.result);
+        const STUCK_MS = 15 * 60 * 1000; // "syncing" hace más de 15 min = se cortó
+        const now = Date.now();
+        const retryable = (request.result || []).filter((form) => {
+          if (form.status === 'pending' || form.status === 'error') return true;
+          if (form.status === 'syncing') {
+            const last = Date.parse(form.lastModified || 0) || 0;
+            return now - last > STUCK_MS;
+          }
+          return false; // synced / rejected
+        });
+        resolve(retryable);
       };
       
       request.onerror = () => {
@@ -478,7 +519,7 @@ export const clearOfflineData = async (visitId) => {
 /**
  * 🔄 Actualizar estado del formulario
  */
-export const updateFormStatus = async (visitId, status) => {
+export const updateFormStatus = async (visitId, status, extra = {}) => {
   try {
     const db = await initDB();
     const transaction = db.transaction([STORES.FORMS], 'readwrite');
@@ -492,6 +533,8 @@ export const updateFormStatus = async (visitId, status) => {
     if (form) {
       form.status = status;
       form.lastModified = new Date().toISOString();
+      if (status === 'syncing') form.attempts = (form.attempts || 0) + 1;
+      if (extra.lastError !== undefined) form.lastError = extra.lastError;
       await store.put(form);
       console.log(`✅ Estado actualizado: ${visitId} -> ${status}`);
     }

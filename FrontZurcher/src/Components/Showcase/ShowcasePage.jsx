@@ -448,7 +448,7 @@ export default function ShowcasePage() {
                 // Números de la empresa (no la cantidad de proyectos cargados en el portafolio)
                 <div className="mt-10 flex flex-wrap gap-x-7 gap-y-4">
                   {data.stats?.systemsInstalled >= 10 && (
-                    <Stat value={`${data.stats.systemsInstalled}+`} label="Systems installed" />
+                    <Stat value={`${Number(data.stats.systemsInstalled).toLocaleString('en-US')}+`} label="Systems installed" />
                   )}
                   <Stat value="FL" label="Licensed & insured" />
                   <Stat value="SWFL" label="Local crew" />

@@ -1852,10 +1852,19 @@ const updateNoticeToOwner = async (req, res) => {
       lienFiled,
       lienDocumentUrl,
       lienFiledDate,
-      noticeToOwnerNotes
+      noticeToOwnerNotes,
+      installationStartDate
     } = req.body;
 
     console.log(`📋 Actualizando Notice to Owner para trabajo ${idWork}:`, req.body);
+
+    // Cambiar la fecha de inicio (base del plazo de 45 días) es solo para owners
+    if (installationStartDate !== undefined && (req.staff || req.user)?.role !== 'owner') {
+      return res.status(403).json({ error: true, message: 'Solo un owner puede cambiar la fecha de inicio de instalación.' });
+    }
+    if (installationStartDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(installationStartDate))) {
+      return res.status(400).json({ error: true, message: 'Fecha de inicio inválida (formato YYYY-MM-DD)' });
+    }
 
     // Buscar el trabajo
     const work = await Work.findByPk(idWork);
@@ -1908,6 +1917,11 @@ const updateNoticeToOwner = async (req, res) => {
     
     if (noticeToOwnerNotes !== undefined) {
       updateData.noticeToOwnerNotes = noticeToOwnerNotes;
+    }
+
+    // Corregir la fecha de inicio de instalación (base del plazo de 45 días)
+    if (installationStartDate !== undefined) {
+      updateData.installationStartDate = installationStartDate;
     }
 
     // Actualizar el trabajo

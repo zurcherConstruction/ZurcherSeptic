@@ -273,7 +273,15 @@ const MaintenanceCalendar = () => {
               <div className="flex gap-3 pt-4 border-t">
                 <button
                   onClick={() => {
-                    navigate(`/maintenance/${selectedVisit.work.idWork}`);
+                    // Abrir el detalle de ESTA visita (antes mandaba el id de la obra y sin workId → fallaba)
+                    navigate(`/worker/maintenance/${selectedVisit.visit.id}`, {
+                      state: {
+                        workId: selectedVisit.work?.idWork || selectedVisit.visit.workId,
+                        from: '/maintenance/calendar',
+                        isOwner: true,
+                        readOnly: false,
+                      },
+                    });
                     setShowDetailModal(false);
                   }}
                   className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-lg font-semibold transition-colors"

@@ -21,6 +21,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import MaintenanceFormScreen from './MaintenanceFormScreen';
+import UploadManager from '../utils/UploadManager';
+import { processQueue } from '../utils/imageUploadQueue';
+
+// 📤 Envíos y fotos que quedaron guardados en el celular (sin señal / fallas): mandarlos
+// apenas se abre la lista de visitas, sin tener que entrar a cada visita.
+const pendingSender = new UploadManager();
 
 const Stack = createNativeStackNavigator();
 
@@ -37,6 +43,12 @@ const MaintenanceListScreen = ({ navigation }) => {
 
   const staffId = staff?.id;
   const isCapataz = staff?.role === 'capataz';
+
+  useEffect(() => {
+    pendingSender.initNetworkMonitoring();
+    pendingSender.processPendingUploads();
+    processQueue().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isCapataz || staffId) {

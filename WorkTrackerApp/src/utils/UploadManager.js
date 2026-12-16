@@ -28,7 +28,8 @@ export class UploadManager {
       onProgress,
       onError,
       onSuccess,
-      retryAttempts = 0
+      retryAttempts = 0,
+      fromPending = false // true cuando lo reintenta processPendingUploads (no volver a guardarlo)
     } = uploadConfig;
 
     // 🔍 Verificar si ya está en progreso
@@ -45,7 +46,7 @@ export class UploadManager {
     const connectionInfo = await NetInfo.fetch();
     if (!connectionInfo.isConnected) {
       console.log('📡 Sin conexión, guardando para después');
-      await this.saveForLater(uploadConfig);
+      if (!fromPending) await this.saveForLater(uploadConfig);
       return { success: false, reason: 'no_connection' };
     }
 
@@ -102,12 +103,22 @@ export class UploadManager {
         });
       }
       
-      // ❌ No más reintentos
-      console.error(`❌ Upload fallido definitivamente: ${fileKey}`);
+      // ❌ No más reintentos inmediatos
+      console.error(`❌ Upload fallido: ${fileKey}`);
+      const status = error.response?.status;
+      const permanent = status >= 400 && status < 500 && status !== 408 && status !== 429;
+
+      // Sin señal / señal débil / servidor o Cloudinary caído → GUARDAR con las fotos y reintentar solo.
+      // (Antes decía "se reintentará automáticamente" pero no guardaba nada y las fotos se perdían.)
+      if (!permanent) {
+        if (!fromPending) await this.saveForLater(uploadConfig);
+        return { success: false, reason: 'saved_for_later', error: error.message, attempts: retryAttempts + 1 };
+      }
+
       if (onError) onError(error);
-      
       return { 
         success: false, 
+        permanent: true,
         error: error.message,
         attempts: retryAttempts + 1 
       };
@@ -165,12 +176,21 @@ export class UploadManager {
   async saveForLater(uploadConfig) {
     try {
       const pendingUploads = await AsyncStorage.getItem('pending_uploads') || '[]';
-      const uploads = JSON.parse(pendingUploads);
-      
+      const uploads = JSON.parse(pendingUploads).filter(u => u.id !== uploadConfig.fileKey);
+
+      // ⚠️ Un FormData no se puede guardar como JSON (quedaba "{}" y se perdían las fotos).
+      // Se guardan sus partes: [campo, valor] — los archivos son { uri, type, name } y quedan en el celular.
+      const parts = Array.isArray(uploadConfig.formData?._parts) ? uploadConfig.formData._parts : null;
+      if (!parts) {
+        console.error('❌ No se pudo guardar el envío para después (FormData sin partes)');
+        return;
+      }
+
       uploads.push({
-        ...uploadConfig,
+        id: uploadConfig.fileKey,
+        url: uploadConfig.url,
+        parts,
         savedAt: Date.now(),
-        id: uploadConfig.fileKey
       });
       
       await AsyncStorage.setItem('pending_uploads', JSON.stringify(uploads));
@@ -183,6 +203,8 @@ export class UploadManager {
    * 🔄 PROCESAR UPLOADS PENDIENTES
    */
   async processPendingUploads() {
+    if (UploadManager.processingPending) return;
+    UploadManager.processingPending = true;
     try {
       const pendingUploads = await AsyncStorage.getItem('pending_uploads');
       if (!pendingUploads) return;
@@ -191,12 +213,28 @@ export class UploadManager {
       if (uploads.length > 0) console.log(`📤 ${uploads.length} uploads pendientes`);
       
       const remainingUploads = [];
+      const token = await AsyncStorage.getItem('token'); // token actual (el guardado pudo vencer)
       
       for (const upload of uploads) {
-        const result = await this.uploadWithRetry(upload);
+        // Envíos guardados con la versión vieja (sin partes) no se pueden reconstruir → descartar
+        if (!Array.isArray(upload.parts) || !upload.url) continue;
+
+        const formData = new FormData();
+        upload.parts.forEach(([key, value]) => formData.append(key, value));
+
+        const result = await this.uploadWithRetry({
+          url: upload.url,
+          formData,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          fileKey: upload.id,
+          fromPending: true,
+        });
         
-        if (!result.success && result.reason !== 'already_uploaded') {
+        // Queda pendiente salvo que haya salido bien o que el servidor lo rechace (4xx: reintentar no sirve)
+        if (!result.success && !result.permanent && result.reason !== 'already_uploaded') {
           remainingUploads.push(upload);
+        } else if (result.permanent) {
+          console.error(`❌ Envío pendiente rechazado por el servidor: ${upload.id} — ${result.error}`);
         }
         
         // Pausa entre uploads para no saturar
@@ -204,9 +242,15 @@ export class UploadManager {
       }
       
       // Actualizar lista de pendientes
-      await AsyncStorage.setItem('pending_uploads', JSON.stringify(remainingUploads));
+      // Sumar los envíos que se guardaron MIENTRAS se procesaba (si no, se pisaban y se perdían)
+      const processedIds = new Set(uploads.map(u => u.id));
+      const latest = JSON.parse((await AsyncStorage.getItem('pending_uploads')) || '[]');
+      const addedMeanwhile = latest.filter(u => !processedIds.has(u.id));
+      await AsyncStorage.setItem('pending_uploads', JSON.stringify([...remainingUploads, ...addedMeanwhile]));
     } catch (error) {
       console.error('❌ Error procesando uploads pendientes:', error);
+    } finally {
+      UploadManager.processingPending = false;
     }
   }
 
@@ -259,7 +303,8 @@ export class UploadManager {
    * 🎯 INICIALIZAR MONITOREO DE RED
    */
   initNetworkMonitoring() {
-    NetInfo.addEventListener(state => {
+    if (UploadManager.networkListener) return; // antes se sumaba un listener por cada visita abierta
+    UploadManager.networkListener = NetInfo.addEventListener(state => {
       if (state.isConnected) {
         console.log('📶 Conexión restaurada, procesando pendientes');
         setTimeout(() => {

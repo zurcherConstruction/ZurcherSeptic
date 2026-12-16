@@ -105,6 +105,7 @@ const OwnerMaintenanceView = () => {
     navigate(`/worker/maintenance/${visit.id}`, { 
       state: { 
         workId: visit.workId,
+        from: '/maintenance', // ✅ "Volver" regresa a esta lista
         isOwner: true, // ✅ Indicar que es owner con permisos de edición
         readOnly: false // ✅ Permitir edición (eliminar/agregar imágenes)
       } 

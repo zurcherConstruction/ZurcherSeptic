@@ -7,6 +7,7 @@ import {
   LinkIcon
 } from '@heroicons/react/24/outline';
 import api from '../../utils/axios';
+import { useSelector } from 'react-redux';
 
 const NoticeToOwnerCard = ({ work, onUpdate, isOpen, onToggle, onDocumentUploaded }) => {
   const [editing, setEditing] = useState(false);
@@ -29,6 +30,13 @@ const NoticeToOwnerCard = ({ work, onUpdate, isOpen, onToggle, onDocumentUploade
   const [uploadingNotice, setUploadingNotice] = useState(false);
   const [lienFile, setLienFile] = useState(null);
   const [uploadingLien, setUploadingLien] = useState(false);
+
+  // Edición de la fecha de inicio (base del plazo de 45 días) — solo owners
+  const { user, currentStaff } = useSelector((state) => state.auth);
+  const isOwner = (currentStaff || user)?.role === 'owner';
+  const [editingStart, setEditingStart] = useState(false);
+  const [startDraft, setStartDraft] = useState('');
+  const [savingStart, setSavingStart] = useState(false);
 
   // ✅ Función para formatear fechas de YYYY-MM-DD a MM-DD-YYYY
   const formatDate = (dateString) => {
@@ -161,6 +169,20 @@ const NoticeToOwnerCard = ({ work, onUpdate, isOpen, onToggle, onDocumentUploade
   if (!work.installationStartDate) {
     return null;
   }
+
+  const handleSaveStart = async () => {
+    if (!startDraft) return;
+    setSavingStart(true);
+    try {
+      await onUpdate({ installationStartDate: startDraft });
+      setEditingStart(false);
+    } catch (error) {
+      console.error('Error updating installation start date:', error);
+      alert('❌ No se pudo cambiar la fecha: ' + (error.response?.data?.message || error.message));
+    } finally {
+      setSavingStart(false);
+    }
+  };
 
   const handleSave = async () => {
     try {
@@ -326,7 +348,45 @@ const NoticeToOwnerCard = ({ work, onUpdate, isOpen, onToggle, onDocumentUploade
               <div className="grid grid-cols-2 gap-3 mt-3 text-sm">
                 <div>
                   <div className="text-gray-600 font-medium">Inicio:</div>
-                  <div className="font-semibold text-gray-800">{formatDate(work.installationStartDate)}</div>
+                  {editingStart ? (
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      <input
+                        type="date"
+                        value={startDraft}
+                        onChange={(e) => setStartDraft(e.target.value)}
+                        className="border border-gray-300 rounded px-1 py-0.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveStart}
+                        disabled={!startDraft || savingStart}
+                        className="px-2 py-0.5 text-xs rounded bg-blue-600 text-white disabled:opacity-50"
+                      >
+                        {savingStart ? '...' : 'Guardar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingStart(false)}
+                        className="px-2 py-0.5 text-xs rounded bg-gray-200 text-gray-700"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="font-semibold text-gray-800 flex items-center gap-2">
+                      {formatDate(work.installationStartDate)}
+                      {isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => { setStartDraft(work.installationStartDate || ''); setEditingStart(true); }}
+                        className="text-xs font-normal text-blue-600 hover:underline"
+                        title="Corregir la fecha de inicio de la instalación"
+                      >
+                        Editar
+                      </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-gray-600 font-medium">Vencimiento:</div>
