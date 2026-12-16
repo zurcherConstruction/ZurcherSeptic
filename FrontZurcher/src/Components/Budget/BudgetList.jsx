@@ -27,6 +27,8 @@ import {
 import { parseISO, format } from "date-fns";
 import api from "../../utils/axios";
 import EditClientDataModal from './EditClientDataModal';
+import BudgetNotesModal from './BudgetNotesModal';
+import NotesAlertBadge from '../Common/NotesAlertBadge';
 import { Worker, Viewer } from '@react-pdf-viewer/core';
 import '@react-pdf-viewer/core/lib/styles/index.css';
 
@@ -265,6 +267,23 @@ const BudgetList = () => {
   const [yearFilter, setYearFilter] = useState('all');
 
   const [editingBudgetId, setEditingBudgetId] = useState(null); // ID del budget en edición
+
+  // 📝 Notas de seguimiento (las mismas de Gestión de Budgets) en un modal
+  const [budgetForNotes, setBudgetForNotes] = useState(null);
+  const [budgetAlerts, setBudgetAlerts] = useState({});
+  const reloadBudgetAlerts = async () => {
+    try {
+      const response = await api.get(`/budget-notes/alerts/budgets?_t=${Date.now()}`);
+      setBudgetAlerts(response.data?.budgetsWithAlerts || {});
+    } catch (error) {
+      console.error("Error al cargar alertas de notas:", error);
+    }
+  };
+  useEffect(() => { reloadBudgetAlerts(); }, []);
+  const handleCloseNotesModal = async () => {
+    setBudgetForNotes(null);
+    await reloadBudgetAlerts();
+  };
   const [currentNote, setCurrentNote] = useState(""); // Valor actual de la nota en el editor
   const [isSavingNote, setIsSavingNote] = useState(false); // Para feedback visual al guardar
   // --- FIN NUEVO ESTADO ---
@@ -2044,6 +2063,13 @@ const BudgetList = () => {
                                   )}
                                 </div>
                                 <button
+                                  onClick={() => setBudgetForNotes(budget)}
+                                  className="p-0.5 flex-shrink-0 text-purple-600 hover:text-purple-800"
+                                  title="Notas de seguimiento: ver la última y dejar una nueva"
+                                >
+                                  <NotesAlertBadge budgetId={budget.idBudget} alertData={budgetAlerts[budget.idBudget]} className="h-3.5 w-3.5" />
+                                </button>
+                                <button
                                   onClick={() => handleEditNoteClick(budget)}
                                   disabled={!canCommunicate}
                                   className={`p-0.5 flex-shrink-0 ${
@@ -3046,6 +3072,13 @@ const BudgetList = () => {
                                 )}
                               </div>
                               <button
+                                onClick={() => setBudgetForNotes(budget)}
+                                className="p-1.5 rounded-md transition-colors text-purple-600 hover:text-purple-800 hover:bg-purple-50 mr-1"
+                                title="Notas de seguimiento: ver la última y dejar una nueva"
+                              >
+                                <NotesAlertBadge budgetId={budget.idBudget} alertData={budgetAlerts[budget.idBudget]} className="h-4 w-4" />
+                              </button>
+                              <button
                                 onClick={() => handleEditNoteClick(budget)}
                                 disabled={!canCommunicate}
                                 className={`p-1.5 rounded-md transition-colors ${
@@ -4025,6 +4058,16 @@ const BudgetList = () => {
                 onClose={() => setShowClientDataModal(false)}
                 budgetId={selectedBudgetIdForClient}
                 onDataUpdated={handleClientDataUpdated}
+              />
+            )}
+
+            {/* 📝 Notas de seguimiento (mismas que en Gestión de Budgets) */}
+            {budgetForNotes && (
+              <BudgetNotesModal
+                budget={budgetForNotes}
+                onClose={handleCloseNotesModal}
+                onAlertsChange={reloadBudgetAlerts}
+                startWithForm={canCommunicate}
               />
             )}
           </>

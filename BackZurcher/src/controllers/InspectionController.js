@@ -1,5 +1,6 @@
 const path = require('path');
-const { Inspection, Work, Permit, Image, Budget, WorkNote, Staff, Expense, sequelize } = require('../data');
+const { Inspection, Work, Permit, Image, Budget, WorkNote, Staff, Expense, FinalInvoice, Receipt, Reminder, ReminderAssignment, sequelize } = require('../data');
+const { getRoutedStaff } = require('../utils/getRoutedStaff');
 const { Op } = require('sequelize'); // Asegúrate de importar Image
 const { sendEmail } = require('../utils/notifications/emailService');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../utils/cloudinaryUploader');
@@ -91,11 +92,124 @@ const validateInitialInspectionApprovalPreconditions = async (work) => {
   });
 
   if (materialsCount === 0) {
+    // La orden automática se crea en createMissingItemsOrders; acá solo se loguea
     console.warn(`⚠️ Inspección inicial aprobada sin materiales cargados: ${work.propertyAddress} (${work.idWork})`);
-    return { warning: 'La obra no tiene cargada la compra de materiales (Materiales Iniciales). Cargala desde Materiales para que quede en los costos de la obra.' };
   }
 
   return {};
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 📋 Órdenes automáticas por faltantes al cargar un resultado de inspección.
+// El resultado se carga igual; si falta algo se crea una orden en "Mis órdenes"
+// para el staff elegido en Routing de Alertas. Se cierra a mano.
+//   - inicial → compra de materiales (gasto Materiales / Materiales Iniciales)
+//   - final   → pago del Final Invoice
+// No duplica: si ya hay una orden abierta por el mismo faltante en la obra, no crea otra.
+// ─────────────────────────────────────────────────────────────────────────────
+const MISSING_ROUTING_KEYS = {
+  initial: 'inspection_missing_initial',
+  final: 'inspection_missing_final',
+};
+
+const findMissingItemsForInspection = async (work, type) => {
+  const missing = [];
+  if (type === 'initial') {
+    const materialsCount = await Expense.count({
+      where: { workId: work.idWork, typeExpense: { [Op.in]: ['Materiales Iniciales', 'Materiales'] } },
+    });
+    if (materialsCount === 0) {
+      missing.push({
+        key: 'materials',
+        title: 'Falta cargar la compra de materiales',
+        detail: 'No hay gasto de Materiales / Materiales Iniciales cargado en la obra. Cargalo desde Materiales con su comprobante.',
+      });
+    }
+  } else if (type === 'final') {
+    const finalInvoice = await FinalInvoice.findOne({ where: { workId: work.idWork } });
+    let paid = finalInvoice?.status === 'paid';
+    if (!paid && finalInvoice) {
+      const paymentReceipts = await Receipt.count({
+        where: { relatedModel: 'FinalInvoice', relatedId: String(finalInvoice.id) },
+      });
+      paid = paymentReceipts > 0;
+    }
+    if (!paid) {
+      missing.push({
+        key: 'final_payment',
+        title: 'Falta el pago del Final Invoice',
+        detail: finalInvoice
+          ? 'No hay comprobante de pago del Final Invoice. Cuando se cobre, cargá el pago y revisá que la obra pase a Final aprobado / Mantenimiento (no avanza sola).'
+          : 'La obra todavía no tiene Final Invoice. Generalo, cobralo y cargá el pago; después revisá que la obra pase a Final aprobado / Mantenimiento.',
+      });
+    }
+  }
+  return missing;
+};
+
+const createMissingItemsOrders = async (work, type, createdById) => {
+  try {
+    const missing = await findMissingItemsForInspection(work, type);
+    if (!missing.length) return [];
+
+    let recipients = await getRoutedStaff(MISSING_ROUTING_KEYS[type]);
+    if (!recipients.length) {
+      // Sin responsable configurado → owners activos, para que no se pierda
+      recipients = await Staff.findAll({ where: { role: 'owner', isActive: true }, attributes: ['id', 'name'] });
+    }
+    if (!recipients.length) {
+      console.warn(`[InspectionController] Faltantes en ${work.propertyAddress} pero no hay a quién asignar la orden.`);
+      return [];
+    }
+
+    const typeLabel = type === 'initial' ? 'inicial' : 'final';
+    const created = [];
+    for (const item of missing) {
+      const title = `${item.title} — ${work.propertyAddress}`.slice(0, 200);
+
+      // ¿Ya hay una orden abierta igual para esta obra?
+      const existing = await Reminder.findAll({
+        where: { linkedEntityType: 'work', linkedEntityId: String(work.idWork), title },
+        attributes: ['id'],
+      });
+      if (existing.length) {
+        const open = await ReminderAssignment.count({
+          where: { reminderId: existing.map(r => r.id), completed: false },
+        });
+        if (open > 0) continue;
+      }
+
+      const reminder = await Reminder.create({
+        title,
+        description: `Orden automática: se cargó el resultado de la inspección ${typeLabel} y falta esto.\n${item.detail}`,
+        type: 'system',
+        priority: 'high',
+        linkedEntityType: 'work',
+        linkedEntityId: String(work.idWork),
+        linkedEntityLabel: (work.propertyAddress || '').slice(0, 200),
+        createdBy: createdById || recipients[0].id,
+      });
+      await ReminderAssignment.bulkCreate(
+        recipients.map(s => ({ reminderId: reminder.id, staffId: s.id, completed: false })),
+        { ignoreDuplicates: true }
+      );
+      created.push(item.title);
+    }
+    if (created.length) {
+      console.log(`📋 [InspectionController] Órdenes por faltantes (${typeLabel}) en ${work.propertyAddress}: ${created.join(', ')}`);
+    }
+    return created;
+  } catch (err) {
+    // Nunca bloquear la carga del resultado por esto
+    console.error('[InspectionController] Error creando órdenes por faltantes:', err.message);
+    return [];
+  }
+};
+
+const withMissingOrdersNote = (warning, created) => {
+  if (!created?.length) return warning;
+  const note = `Se creó una orden en "Mis órdenes": ${created.join(' · ')}.`;
+  return warning ? `${warning} ${note}` : note;
 };
 
 const sendInitialInspectionFeeReminderEmail = async (work, options = {}) => {
@@ -520,11 +634,14 @@ const registerQuickInspectionResult = async (req, res) => {
         console.warn('⚠️ No se pudo crear WorkNote automático para resultado de inspección:', noteError.message);
       }
 
+    const missingOrders = await createMissingItemsOrders(work, type, req.user?.id);
+
     return res.status(201).json({
       message: 'Resultado de inspección registrado rápidamente.',
       inspection,
       workStatus: work.status,
-      warning: approvalWarning,
+      warning: withMissingOrdersNote(approvalWarning, missingOrders),
+      missingOrders,
     });
   } catch (error) {
     console.error('Error en registerQuickInspectionResult:', error);
@@ -1233,11 +1350,14 @@ const registerInspectionResult = async (req, res) => {
     }
     await work.save();
 
+    const missingOrders = await createMissingItemsOrders(work, inspection.type, req.user?.id);
+
     res.status(200).json({
       message: `Resultado de inspección (${finalStatus}) registrado.`,
       inspection,
       workStatus: work.status,
-      warning: approvalWarning,
+      warning: withMissingOrdersNote(approvalWarning, missingOrders),
+      missingOrders,
     });
 
   } catch (error) {

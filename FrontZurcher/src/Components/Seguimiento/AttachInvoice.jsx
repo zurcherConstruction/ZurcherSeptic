@@ -42,6 +42,7 @@ const generalExpenseTypes = [
   "Gasto Fijo", // 🆕 Los gastos fijos son siempre generales
   "Gasto Flota", // 🚗 gasto general asociado a vehículo/maquinaria (activo opcional)
   "Publicidad", // 🆕 General — no requiere work específico
+  "Abogados", // ⚖️ General — se puede vincular a una obra si es por esa casa
   "Otro", // 🆕 General — sin work obligatorio
   // "Comprobante Gasto" // ❌ Removido del sistema
 ];

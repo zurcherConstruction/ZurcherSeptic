@@ -14,7 +14,7 @@ import {
 import { toast } from 'react-toastify';
 import api from '../../utils/axios';
 import ConnectionStatus from '../Maintenance/ConnectionStatus';
-import { saveFormOffline, getOfflineForm } from '../../utils/offlineStorage';
+import { saveFormOffline, getOfflineForm, clearOfflineData } from '../../utils/offlineStorage';
 import { isOnline, onConnectionChange, startAutoSync, stopAutoSync } from '../../utils/syncManager';
 import { startAutosave, stopAutosave, uploadImageInBackground, saveProgress } from '../../utils/autosave';
 
@@ -25,7 +25,14 @@ const WorkerMaintenanceDetail = () => {
   const workIdFromState = location.state?.workId;
   const readOnly = location.state?.readOnly || false; // Modo solo lectura para owner
   const isOwnerMode = location.state?.isOwner || false; // ✅ Flag para indicar que es owner
-  const fromPath = location.state?.from || '/worker/maintenance'; // ✅ Recordar de dónde vino
+  // ✅ Recordar de dónde vino: owner/admin → /maintenance, worker → /worker/maintenance
+  const fromPath = location.state?.from || (isOwnerMode ? '/maintenance' : '/worker/maintenance');
+  // Volver: si se entró desde la app, volver en el historial (mantiene la página anterior tal cual);
+  // si se abrió directo (link, recarga sin historial), ir a la lista que corresponde.
+  const goBack = () => {
+    if (location.state?.from && location.key !== 'default') navigate(-1);
+    else navigate(fromPath);
+  };
 
   const [visit, setVisit] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -100,6 +107,9 @@ const WorkerMaintenanceDetail = () => {
 
     general_notes: ''
   });
+  const formDataRef = useRef(formData);
+  useEffect(() => { formDataRef.current = formData; }, [formData]);
+
 
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [wellSampleImages, setWellSampleImages] = useState({ sample1: null, sample2: null, sample3: null });
@@ -150,7 +160,8 @@ const WorkerMaintenanceDetail = () => {
     if (!visitId || readOnly) return;
 
     console.log('🔄 Iniciando autoguardado progresivo...');
-    const cleanup = startAutosave(visitId, () => formData, 30000);
+    // Usar una ref: con () => formData el autoguardado mandaba siempre los datos del momento en que se abrió la visita
+    const cleanup = startAutosave(visitId, () => formDataRef.current, 30000);
 
     // Listener para indicador de "guardado"
     const handleAutosaveSuccess = (event) => {
@@ -218,7 +229,7 @@ const WorkerMaintenanceDetail = () => {
 
       if (!workIdFromState) {
         toast.error('No se pudo obtener el workId');
-        navigate('/worker/maintenance');
+        navigate(fromPath);
         return;
       }
 
@@ -236,7 +247,7 @@ const WorkerMaintenanceDetail = () => {
 
       if (!currentVisit) {
         toast.error('Visita no encontrada');
-        navigate('/worker/maintenance');
+        navigate(fromPath);
         return;
       }
 
@@ -442,7 +453,7 @@ const WorkerMaintenanceDetail = () => {
       console.error('❌ Error loading visit:', error);
       console.error('❌ Error response:', error.response?.data);
       toast.error(error.response?.data?.message || 'Error al cargar la visita');
-      navigate('/worker/maintenance');
+      navigate(fromPath);
     } finally {
       setLoading(false);
       isLoadingVisitRef.current = false; // ✅ Liberar el lock
@@ -743,6 +754,29 @@ const WorkerMaintenanceDetail = () => {
     // NO eliminar el pdfBlobUrl para poder volver a abrir sin regenerar
   };
 
+  // 📦 Archivos nuevos (todavía no subidos) para guardar en el celular si el envío no llega al servidor.
+  // Formato que espera saveFormOffline: { campo: [{ file, ... }] }
+  const buildFilesToSave = () => {
+    const filesToSave = {};
+    Object.keys(fieldImages).forEach(fieldName => {
+      const newImages = (fieldImages[fieldName] || []).filter(img => img.file && !img.isExisting);
+      if (newImages.length > 0) filesToSave[fieldName] = newImages;
+    });
+    if (systemVideoFile && !systemVideoFile.isExisting && systemVideoFile instanceof Blob) {
+      filesToSave['system_video_url'] = [{ file: systemVideoFile, name: systemVideoFile.name }];
+    }
+    if (finalSystemImageFile && !finalSystemImageFile.isExisting && finalSystemImageFile instanceof Blob) {
+      filesToSave['final_system_image_url'] = [{ file: finalSystemImageFile, name: finalSystemImageFile.name }];
+    }
+    ['sample1', 'sample2', 'sample3'].forEach((key, i) => {
+      const sample = wellSampleImages[key];
+      if (sample?.file && !sample.isExisting) {
+        filesToSave[`well_sample_${i + 1}_url`] = [{ file: sample.file, name: sample.file.name }];
+      }
+    });
+    return filesToSave;
+  };
+
   const handleSubmit = async (e, markAsCompleted = false) => {
     e.preventDefault();
 
@@ -750,6 +784,18 @@ const WorkerMaintenanceDetail = () => {
     if (visit.status === 'completed' && !isOwnerMode) {
       toast.info('Esta visita ya fue completada');
       return;
+    }
+
+    // 📸 No completar una visita sin ninguna foto (el owner puede, para corregir visitas viejas)
+    if (markAsCompleted && !isOwnerMode) {
+      const hasNewFiles = Object.keys(buildFilesToSave()).length > 0;
+      const hasExistingFiles = existingMedia.length > 0 ||
+        Object.values(fieldImages).some(imgs => (imgs || []).some(img => img.isExisting)) ||
+        !!finalSystemImageFile;
+      if (!hasNewFiles && !hasExistingFiles) {
+        toast.error('📸 Falta cargar las fotos de la visita. No se puede completar sin fotos.', { autoClose: 6000 });
+        return;
+      }
     }
 
     // 🆕 MODO OFFLINE: Guardar localmente si no hay conexión
@@ -783,43 +829,7 @@ const WorkerMaintenanceDetail = () => {
         console.log('='.repeat(80));
 
         // Preparar archivos para guardar offline
-        const filesToSave = {};
-        
-        // Archivos de campos específicos
-        Object.keys(fieldImages).forEach(fieldName => {
-          const images = fieldImages[fieldName] || [];
-          const newImages = images.filter(img => img.file && !img.isExisting);
-          if (newImages.length > 0) {
-            filesToSave[fieldName] = newImages;
-            console.log(`📸 Campo ${fieldName}: ${newImages.length} imágenes nuevas`);
-          }
-        });
-
-        // 🎬 Agregar video del sistema si existe
-        if (systemVideoFile && !systemVideoFile.isExisting) {
-          filesToSave['system_video_url'] = [{ file: systemVideoFile, url: null, name: systemVideoFile.name }];
-          console.log(`🎬 Video del sistema: ${systemVideoFile.name}`);
-        }
-
-        // 📸 Agregar imagen final del sistema si existe
-        if (finalSystemImageFile && !finalSystemImageFile.isExisting) {
-          filesToSave['final_system_image_url'] = [{ file: finalSystemImageFile, url: null, name: finalSystemImageFile.name }];
-          console.log(`📸 Imagen final: ${finalSystemImageFile.name}`);
-        }
-
-        // 🔬 Agregar muestras PBTS/ATU si existen
-        if (wellSampleImages.sample1?.file && !wellSampleImages.sample1?.isExisting) {
-          filesToSave['well_sample_1_url'] = [{ file: wellSampleImages.sample1.file, url: null, name: wellSampleImages.sample1.file.name }];
-          console.log(`🔬 Muestra 1: ${wellSampleImages.sample1.file.name}`);
-        }
-        if (wellSampleImages.sample2?.file && !wellSampleImages.sample2?.isExisting) {
-          filesToSave['well_sample_2_url'] = [{ file: wellSampleImages.sample2.file, url: null, name: wellSampleImages.sample2.file.name }];
-          console.log(`🔬 Muestra 2: ${wellSampleImages.sample2.file.name}`);
-        }
-        if (wellSampleImages.sample3?.file && !wellSampleImages.sample3?.isExisting) {
-          filesToSave['well_sample_3_url'] = [{ file: wellSampleImages.sample3.file, url: null, name: wellSampleImages.sample3.file.name }];
-          console.log(`🔬 Muestra 3: ${wellSampleImages.sample3.file.name}`);
-        }
+        const filesToSave = buildFilesToSave();
 
         console.log('');
         console.log('💾 Archivos a guardar:', Object.keys(filesToSave).length, 'campos');
@@ -829,7 +839,8 @@ const WorkerMaintenanceDetail = () => {
         console.log('='.repeat(80));
 
         // Guardar en IndexedDB
-        const result = await saveFormOffline(visitId, formData, filesToSave);
+        // markAsCompleted viaja con el formulario: al sincronizar se completa la visita
+        const result = await saveFormOffline(visitId, { ...formData, markAsCompleted: markAsCompleted ? 'true' : 'false' }, filesToSave);
 
         console.log('='.repeat(80));
         console.log('✅ GUARDADO EXITOSO');
@@ -1041,10 +1052,13 @@ const WorkerMaintenanceDetail = () => {
 
       console.log('✅ Formulario enviado:', response.data);
 
+      // 🧹 Ya está en el servidor: borrar cualquier copia guardada en el celular para esta visita
+      clearOfflineData(visitId).catch(() => {});
+
       if (markAsCompleted) {
         toast.success('Mantenimiento completado exitosamente');
         setTimeout(() => {
-          navigate('/worker/maintenance');
+          navigate(fromPath);
         }, 1500);
       } else {
         toast.success('Progreso guardado exitosamente');
@@ -1068,28 +1082,32 @@ const WorkerMaintenanceDetail = () => {
       setIsUploading(false);
       toast.dismiss('uploading');
       
-      // ✅ Mensajes de error más específicos para conexiones lentas
-      let errorMessage = 'Error al enviar el formulario';
-      
-      if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-        errorMessage = '⏱️ Tiempo de espera agotado. La conexión es muy lenta. Los datos se guardaron localmente y se sincronizarán automáticamente cuando mejore la conexión.';
-        // Intentar guardar offline si hay timeout
+      // ✅ Si el envío no llegó o el servidor no pudo guardar los archivos (sin señal, tiempo agotado,
+      // Cloudinary caído → 5xx), guardar TODO en el celular (con las fotos) para reintentar solo.
+      // Solo los errores de validación (4xx) se muestran sin guardar.
+      const status = error.response?.status;
+      const isRetryable = !status || status >= 500 || status === 408 || status === 429 ||
+        error.code === 'ECONNABORTED' || /timeout|Network Error/i.test(error.message || '');
+
+      let errorMessage = error.response?.data?.message || 'Error al enviar el formulario';
+
+      if (isRetryable) {
         try {
-          const filesToSave = {};
-          Object.keys(fieldImages).forEach(fieldName => {
-            filesToSave[fieldName] = fieldImages[fieldName].filter(img => img.file && !img.isExisting).map(img => img.file);
-          });
-          await saveFormOffline(visitId, formData, filesToSave);
-          toast.success('💾 Datos guardados offline para sincronización posterior');
+          await saveFormOffline(
+            visitId,
+            { ...formData, markAsCompleted: markAsCompleted ? 'true' : 'false' },
+            buildFilesToSave()
+          );
+          setHasOfflineData(true);
+          errorMessage = status
+            ? `⚠️ ${error.response?.data?.message || 'El servidor no pudo guardar los archivos.'} Quedó guardado en el celular y se reintenta solo.`
+            : '📡 No se pudo enviar (conexión lenta o sin señal). Quedó guardado en el celular con las fotos y se envía solo cuando haya conexión.';
         } catch (offlineError) {
-          console.error('Error guardando offline después de timeout:', offlineError);
+          console.error('Error guardando offline después del fallo:', offlineError);
+          errorMessage = '❌ No se pudo enviar NI guardar en el celular. No cierres esta pantalla y volvé a intentar.';
         }
-      } else if (error.message.includes('Network Error')) {
-        errorMessage = '📡 Sin conexión a internet. Los datos se guardaron localmente.';
-      } else {
-        errorMessage = error.response?.data?.message || 'Error al enviar el formulario';
       }
-      
+
       toast.error(errorMessage, { autoClose: 10000 });
     } finally {
       setSubmitting(false);
@@ -1549,7 +1567,7 @@ const WorkerMaintenanceDetail = () => {
       <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white p-4 shadow-lg sticky top-0 z-10" style={{ marginTop: isUploading ? '120px' : '60px' }}>
         <div className="max-w-7xl mx-auto">
           <button
-            onClick={() => navigate(fromPath)}
+            onClick={goBack}
             className="flex items-center text-white hover:text-blue-100 mb-3"
           >
             <ArrowLeftIcon className="h-5 w-5 mr-2" />

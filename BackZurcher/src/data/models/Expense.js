@@ -41,6 +41,7 @@ module.exports = (sequelize) => {
             'Subcontratista', // 🔨 Pagos a subcontratistas/contratistas externos
             'Publicidad', // 🆕 Gastos de publicidad y marketing
             'NOC', // 🆕 Notice of Commencement y trámites legales
+            'Abogados', // ⚖️ Honorarios y gastos legales (abogados)
             'Otro' // 🆕 Otros gastos no categorizados
         ),
         allowNull: false,

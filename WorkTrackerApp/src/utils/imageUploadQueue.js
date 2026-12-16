@@ -62,8 +62,44 @@ export const queueImageUpload = async (visitId, imageUri, fieldName) => {
 /**
  * 🔄 Procesar cola de subida
  */
-export const processQueue = async (onProgress = null) => {
+// Una sola pasada a la vez: antes se llamaba en paralelo (al abrir la visita y con cada foto)
+// y la misma foto podía subirse dos veces.
+let currentRun = null;
+
+export const processQueue = (onProgress = null) => {
+  if (currentRun) return currentRun;
+  currentRun = runQueue(onProgress).finally(() => { currentRun = null; });
+  return currentRun;
+};
+
+// Esperar a que termine la pasada en curso (si hay una), sin lanzar otra
+export const waitForQueueIdle = async () => {
+  if (currentRun) {
+    try { await currentRun; } catch (e) { /* ignorar */ }
+  }
+};
+
+// ¿Esta foto sigue en la cola (todavía NO subida)?
+export const isInQueue = async (queueId) => {
+  if (!queueId) return false;
   const queue = await getQueue();
+  return queue.some(item => item.id === queueId);
+};
+
+// Sacar fotos de la cola SIN borrar el archivo (se van a mandar con el formulario)
+export const removeQueueItems = async (queueIds = []) => {
+  if (!queueIds.length) return;
+  const queue = await getQueue();
+  await saveQueue(queue.filter(item => !queueIds.includes(item.id)));
+};
+
+const runQueue = async (onProgress = null) => {
+  // Fotos que quedaron "uploading" porque se cerró la app a mitad de subida → volver a intentar
+  let queue = await getQueue();
+  if (queue.some(item => item.status === 'uploading')) {
+    queue = queue.map(item => item.status === 'uploading' ? { ...item, status: 'pending' } : item);
+    await saveQueue(queue);
+  }
   const pendingItems = queue.filter(item => 
     item.status === 'pending' || 
     (item.status === 'failed' && item.retries < MAX_RETRIES)
@@ -121,9 +157,12 @@ export const processQueue = async (onProgress = null) => {
         }
       );
       
-      if (response.status === 200 || response.status === 201) {
+      // ⚠️ Solo es éxito si el servidor confirma la foto subida. Antes un 200 con 0 fotos
+      // (Cloudinary caído) se tomaba como éxito y se BORRABA la foto del celular.
+      const confirmed = response.data?.uploadedMedia;
+      if ((response.status === 200 || response.status === 201) && confirmed && confirmed.length > 0) {
         // Guardar URL de Cloudinary para actualizar UI
-        const uploadedMedia = response.data?.uploadedMedia;
+        const uploadedMedia = confirmed;
         if (uploadedMedia && uploadedMedia.length > 0) {
           uploadedResults.push({
             queueId: item.id,

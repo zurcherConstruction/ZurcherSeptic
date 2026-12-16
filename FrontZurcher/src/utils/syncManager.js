@@ -113,8 +113,14 @@ export const syncFormToServer = async (visitId, formData, files) => {
   } catch (error) {
     console.error(`❌ Error sincronizando formulario ${visitId}:`, error);
     
-    // Actualizar estado a error
-    await updateFormStatus(visitId, 'error');
+    // Actualizar estado:
+    //  - "error"   → se reintenta en la próxima sincronización (sin señal, tiempo agotado, Cloudinary caído 5xx)
+    //  - "rejected" → el servidor lo rechazó por validación (4xx); reintentar no sirve
+    const status = error.response?.status;
+    const permanent = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    await updateFormStatus(visitId, permanent ? 'rejected' : 'error', {
+      lastError: error.response?.data?.message || error.message || 'Error desconocido',
+    });
 
     throw {
       success: false,
@@ -127,7 +133,14 @@ export const syncFormToServer = async (visitId, formData, files) => {
 /**
  * 🔄 Sincronizar todos los formularios pendientes
  */
+let syncInProgress = false;
+
 export const syncAllPendingForms = async (onProgress = null) => {
+  if (syncInProgress) {
+    console.log('⏸️ Ya hay una sincronización en curso');
+    return { success: true, message: 'Sincronización en curso', synced: 0, failed: 0, total: 0 };
+  }
+  syncInProgress = true;
   try {
     console.log('🔄 Iniciando sincronización de formularios pendientes...');
 
@@ -245,6 +258,8 @@ export const syncAllPendingForms = async (onProgress = null) => {
       failed: 0,
       total: 0
     };
+  } finally {
+    syncInProgress = false;
   }
 };
 
@@ -332,6 +347,14 @@ export const startAutoSync = (intervalMinutes = 5) => {
   }
 
   console.log(`🔄 Iniciando auto-sincronización cada ${intervalMinutes} minutos`);
+
+  // Primer intento enseguida (ej. el técnico abre la app con envíos pendientes de ayer)
+  setTimeout(async () => {
+    if (isOnline() && await checkServerConnection()) {
+      const result = await syncAllPendingForms();
+      if (result.synced > 0) console.log(`✅ ${result.synced} envío(s) pendiente(s) sincronizado(s) al abrir`);
+    }
+  }, 3000);
 
   autoSyncInterval = setInterval(async () => {
     if (isOnline()) {

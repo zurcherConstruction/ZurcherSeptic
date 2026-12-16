@@ -915,7 +915,7 @@ async function generateMaintenancePDF(visitData, language = 'es') {
       // === FOOTER ===
       const footerY = doc.page.height - 40;
       doc.fontSize(7).font('Helvetica').fillColor(TEXT_LIGHT)
-        .text(`${t.generated} ${formatDate(new Date())} | Zurcher Construction | www.zurcherconstruction.com |`,
+        .text('Zurcher Construction | www.zurcherseptic.com',
           PAGE_MARGIN, footerY, { width: doc.page.width - PAGE_MARGIN * 2, align: 'center' });
 
       doc.end();

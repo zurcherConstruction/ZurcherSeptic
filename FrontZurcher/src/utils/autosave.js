@@ -11,7 +11,7 @@
 
 import api from './axios';
 import { isOnline } from './syncManager';
-import { saveFormOffline, clearOfflineData } from './offlineStorage';
+import { saveFormOffline, clearOfflineData, getOfflineForm } from './offlineStorage';
 import { toast } from 'react-toastify';
 
 /**
@@ -50,7 +50,7 @@ export const saveProgress = async (visitId, formData, options = {}) => {
 
     // Si no hay conexión, guardar offline
     if (!isOnline()) {
-      await saveFormOffline(visitId, formData, {});
+      await saveFormOffline(visitId, formData, {}, { kind: 'autosave' });
       if (!silent) {
         toast.info('💾 Sin conexión - Guardado offline', { autoClose: 2000 });
       }
@@ -113,10 +113,15 @@ export const saveProgress = async (visitId, formData, options = {}) => {
 
     lastSavedData = { ...formData };
     
-    // 🧹 Limpiar datos offline una vez guardado exitosamente online
+    // 🧹 Limpiar SOLO el autoguardado offline (ya está en el servidor).
+    // ⚠️ Nunca borrar un ENVÍO pendiente: tiene las fotos que todavía no se subieron
+    // (antes se borraba al volver la señal y las fotos se perdían).
     try {
-      await clearOfflineData(visitId);
-      console.log('🧹 Datos offline limpiados (ya sincronizados)');
+      const pending = await getOfflineForm(visitId);
+      if (pending && pending.kind === 'autosave') {
+        await clearOfflineData(visitId);
+        console.log('🧹 Autoguardado offline limpiado (ya está en el servidor)');
+      }
     } catch (cleanupError) {
       console.warn('⚠️ Error limpiando datos offline:', cleanupError);
     }
@@ -131,7 +136,7 @@ export const saveProgress = async (visitId, formData, options = {}) => {
     
     // Fallback: guardar offline si falla
     try {
-      await saveFormOffline(visitId, formData, {});
+      await saveFormOffline(visitId, formData, {}, { kind: 'autosave' });
       if (!silent) {
         toast.warning('⚠️ Error al guardar online, guardado offline', { autoClose: 3000 });
       }

@@ -17,6 +17,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { toast } from 'react-toastify';
 import api from '../../utils/axios';
+import { startAutoSync, stopAutoSync } from '../../utils/syncManager';
 
 // Definir las zonas basadas en zip code y city
 const ZONES = {
@@ -98,6 +99,13 @@ const WorkerMaintenanceDashboard = () => {
   // ✅ FIX: Prevenir llamadas duplicadas con useRef
   const isLoadingRef = useRef(false);
   const hasLoadedRef = useRef(false);
+
+  // 🔄 Enviar los formularios que quedaron guardados en el celular (sin señal / fallos de subida)
+  // apenas el técnico abre su lista, y cada 5 minutos mientras esté abierta
+  useEffect(() => {
+    startAutoSync(5);
+    return () => stopAutoSync();
+  }, []);
 
   useEffect(() => {
     console.log('🔧 MaintenanceDashboard - staffId:', staffId);

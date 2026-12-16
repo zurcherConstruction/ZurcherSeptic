@@ -40,7 +40,7 @@ const priorityLevels = {
   urgent: { label: 'Urgente', color: 'red' },
 };
 
-const BudgetNotesModal = ({ budget, onClose, onAlertsChange }) => {
+const BudgetNotesModal = ({ budget, onClose, onAlertsChange, startWithForm = false }) => {
   const dispatch = useDispatch();
   const { notesByBudget, statsByBudget, loading, creatingNote } = useSelector(
     (state) => state.budgetNote
@@ -55,7 +55,7 @@ const BudgetNotesModal = ({ budget, onClose, onAlertsChange }) => {
   const stats = statsByBudget[budget.idBudget] || {};
 
   // Estados locales
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(startWithForm);
   const [filterType, setFilterType] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
   const [editingNote, setEditingNote] = useState(null);
@@ -92,7 +92,8 @@ const BudgetNotesModal = ({ budget, onClose, onAlertsChange }) => {
   } : null;
 
   // Filtrar notas - asegurar que notes sea un array e incluir la nota inicial si existe
-  const allNotes = initialNote ? [initialNote, ...notes] : notes;
+  // Las notas vienen de la más reciente a la más vieja; la inicial es la más vieja → va al final
+  const allNotes = initialNote ? [...notes, initialNote] : notes;
   
   const filteredNotes = Array.isArray(allNotes) ? allNotes.filter((note) => {
     // La nota inicial siempre se muestra (no se filtra)

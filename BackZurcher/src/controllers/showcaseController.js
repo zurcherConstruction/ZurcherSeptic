@@ -134,6 +134,12 @@ const INSTALLED_STATUSES = [
   'installed', 'firstInspectionPending', 'approvedInspection', 'rejectedInspection', 'coverPending',
   'covered', 'invoiceFinal', 'paymentReceived', 'finalInspectionPending', 'finalApproved', 'finalRejected', 'maintenance',
 ];
+// Sistemas instalados ANTES de usar este sistema (no están cargados como obras).
+// Se suman a los que cuenta la base. Se puede ajustar con la variable de entorno
+// SHOWCASE_SYSTEMS_BEFORE_APP sin tocar código.
+const SYSTEMS_BEFORE_APP = Number.parseInt(process.env.SHOWCASE_SYSTEMS_BEFORE_APP, 10) >= 0
+  ? Number.parseInt(process.env.SHOWCASE_SYSTEMS_BEFORE_APP, 10)
+  : 2500;
 let statsCache = { at: 0, value: null };
 const getCompanyStats = async () => {
   if (statsCache.value && Date.now() - statsCache.at < 60 * 60 * 1000) return statsCache.value;
@@ -141,9 +147,9 @@ const getCompanyStats = async () => {
     `SELECT COUNT(*)::int AS installed FROM "Works" WHERE status::text IN (:statuses)`,
     { replacements: { statuses: INSTALLED_STATUSES }, type: QueryTypes.SELECT },
   );
-  const installed = row?.installed || 0;
-  // Redondeo hacia abajo para mostrar "120+" en vez de "127"
-  const step = installed >= 100 ? 10 : 5;
+  const installed = (row?.installed || 0) + SYSTEMS_BEFORE_APP;
+  // Redondeo hacia abajo para mostrar "2,700+" en vez de "2,734"
+  const step = installed >= 1000 ? 100 : installed >= 100 ? 10 : 5;
   const value = { systemsInstalled: installed, systemsInstalledRounded: installed >= 20 ? Math.floor(installed / step) * step : installed };
   statsCache = { at: Date.now(), value };
   return value;

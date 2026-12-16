@@ -78,6 +78,7 @@ export const EXPENSE_TYPES = [
   'Subcontratista', // 🔨 Pagos a subcontratistas/contratistas externos
   'Publicidad',
   'NOC',
+  'Abogados',
   'Otro',
 ];
 
@@ -104,6 +105,7 @@ export const RECEIPT_TYPES = [
   'Factura Custom Invoice',
   'Publicidad',
   'NOC',
+  'Abogados',
   'Otro',
 ];
 
