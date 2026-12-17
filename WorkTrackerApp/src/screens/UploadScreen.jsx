@@ -8,7 +8,8 @@ import * as FileSystem from 'expo-file-system/legacy'; // ⚡ Usar API legacy
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { Buffer } from "buffer";
-import PdfViewer from '../utils/PdfViewer'; // Asegúrate de que la ruta sea correcta
+import PdfViewer from '../utils/PdfViewer';
+import { getCurrentLocationCached, readPhotoExif } from '../utils/photoLocation'; // Asegúrate de que la ruta sea correcta
 
     
 
@@ -370,6 +371,7 @@ const UploadScreen = () => {
       mediaTypes: ['images'],
       quality: 0.3, // ✅ OPTIMIZACIÓN iPhone: Calidad al 30% desde el picker
       allowsMultipleSelection: allowMultiple, 
+      exif: true, // 📍 fecha y GPS originales de la foto para el sello
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -399,7 +401,7 @@ const UploadScreen = () => {
                   Alert.alert('Error', 'Por favor, ingresa un número válido de camiones.');
                   return;
                 }
-                await processAndUploadImage(assetToProcess.uri, '', count, selectedStage); // Pasar comentario vacío
+                await processAndUploadImage(assetToProcess.uri, '', count, selectedStage, { exif: assetToProcess.exif }); // Pasar comentario vacío
             }},
           ], 'plain-text', '', 'numeric');
         } else if (Platform.OS === 'web') {
@@ -411,13 +413,13 @@ const UploadScreen = () => {
               Alert.alert('Error', 'Por favor, ingresa un número válido de camiones.');
               return;
             }
-            await processAndUploadImage(assetToProcess.uri, '', count, selectedStage);
+            await processAndUploadImage(assetToProcess.uri, '', count, selectedStage, { exif: assetToProcess.exif });
           }
         } else { 
           // Para Android, si quieres pedir cantidad, necesitarías un modal personalizado o similar.
           // Actualmente, solo sube la imagen. Si quieres añadir cantidad, se necesitaría un flujo de UI.
           // Por ahora, mantenemos el comportamiento de subir sin comentario ni cantidad explícita aquí.
-          await processAndUploadImage(assetToProcess.uri, '', null, selectedStage); // Pasar comentario vacío y null para cantidad
+          await processAndUploadImage(assetToProcess.uri, '', null, selectedStage, { exif: assetToProcess.exif }); // Pasar comentario vacío y null para cantidad
         }
       } else {  
         let commentForLast = '';
@@ -452,7 +454,7 @@ const UploadScreen = () => {
           const commentToApply = isLastImage ? commentForLast : '';
           
           try {
-            await processAndUploadImage(asset.uri, commentToApply, null, selectedStage); // Usar selectedStage
+            await processAndUploadImage(asset.uri, commentToApply, null, selectedStage, { exif: asset.exif }); // Usar selectedStage
             successCount++;
           } catch (uploadError) {
             failCount++;
@@ -504,6 +506,8 @@ const UploadScreen = () => {
       mediaTypes: ['images'],
       quality: 0.3, // ✅ OPTIMIZACIÓN iPhone: Calidad al 30% desde la cámara
     });
+    // 📍 Empieza a buscar la ubicación ya, mientras eligen etapa/comentario
+    getCurrentLocationCached();
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const imageUri = result.assets[0].uri;
@@ -531,7 +535,7 @@ const UploadScreen = () => {
                     Alert.alert('Error', 'Por favor, ingresa un número válido de camiones.');
                     return;
                   }
-                  processAndUploadImage(imageUri, '', count, selectedStage); // Pasar comentario vacío
+                  processAndUploadImage(imageUri, '', count, selectedStage, { fromCamera: true }); // Pasar comentario vacío
                 },
               },
             ],
@@ -550,7 +554,7 @@ const UploadScreen = () => {
                 text: 'Cargar Imagen', // Cambiado de 'Siguiente'
                 onPress: (commentText) => {
                   const comment = commentText || '';
-                  processAndUploadImage(imageUri, comment, null, selectedStage); 
+                  processAndUploadImage(imageUri, comment, null, selectedStage, { fromCamera: true }); 
                 },
               },
             ],
@@ -573,25 +577,25 @@ const UploadScreen = () => {
               Alert.alert('Error', 'Por favor, ingresa un número válido de camiones.');
               return;
             }
-            processAndUploadImage(imageUri, '', count, selectedStage);
+            processAndUploadImage(imageUri, '', count, selectedStage, { fromCamera: true });
           }
         } else {
           const commentText = window.prompt('Añadir Comentario (opcional):', '');
           if (commentText !== null) {
-            processAndUploadImage(imageUri, commentText || '', null, selectedStage);
+            processAndUploadImage(imageUri, commentText || '', null, selectedStage, { fromCamera: true });
           }
         }
       } else { 
         // Para Android, si quieres pedir cantidad para truckStage, necesitarías un modal personalizado.
         // Actualmente, solo sube la imagen.
-        await processAndUploadImage(imageUri, '', null, selectedStage); // Pasar comentario vacío y null para cantidad
+        await processAndUploadImage(imageUri, '', null, selectedStage, { fromCamera: true }); // Pasar comentario vacío y null para cantidad
       }
     }
   };
 
 
   // MODIFICAR processAndUploadImage
-  const processAndUploadImage = async (imageUri, comment = '', truckCount = null, stageForUpload) => {
+  const processAndUploadImage = async (imageUri, comment = '', truckCount = null, stageForUpload, photoMeta = {}) => {
     // Si no se pasa stageForUpload, usa el selectedStage global.
     // Esto es para asegurar que la etapa correcta se usa si processAndUploadImage
     // se llama en un bucle donde selectedStage podría haber cambiado (aunque no debería con el flujo actual).
@@ -686,12 +690,31 @@ const UploadScreen = () => {
       if (truckCount !== null) {
         formData.append('truckCount', truckCount.toString());
       }
+      // 📍 Sello de la foto: cámara → ubicación actual; galería → GPS/fecha guardados en la foto
+      try {
+        const stampInfo = photoMeta.fromCamera
+          ? (await getCurrentLocationCached()) || {}
+          : readPhotoExif(photoMeta.exif);
+        if (stampInfo.latitude != null && stampInfo.longitude != null) {
+          formData.append('latitude', String(stampInfo.latitude));
+          formData.append('longitude', String(stampInfo.longitude));
+        }
+        if (stampInfo.takenAt) formData.append('takenAt', stampInfo.takenAt);
+        // Momento de subida con zona horaria: el servidor lo pasa a hora de Florida (si la foto no trae su fecha)
+        formData.append('capturedAt', new Date().toISOString());
+      } catch (locError) {
+        console.warn('No se pudo leer la ubicación de la foto:', locError?.message);
+      }
       const filename = finalImage.uri.split('/').pop(); // ✅ Usar finalImage
       const match = /\.(\w+)$/.exec(filename);
       const type = match ? `image/${match[1]}` : `image/jpeg`;
       
       // ✅ OPTIMIZACIÓN iOS: FormData simplificado para iOS
-      if (Platform.OS === 'ios') {
+      if (Platform.OS === 'web') {
+        // 🌐 En el navegador FormData necesita el archivo real (Blob), no { uri, name, type }
+        const blob = await (await fetch(finalImage.uri)).blob();
+        formData.append('imageFile', blob, `photo_${Date.now()}.jpg`);
+      } else if (Platform.OS === 'ios') {
         formData.append('imageFile', { 
           uri: finalImage.uri,  // ✅ Usar finalImage
           name: filename, 

@@ -36,6 +36,8 @@ const EVENT_TYPES = [
 
   // ── Mantenimiento ────────────────────────────────────────────────────────
   { key: 'maintenance_renewal_due',          label: 'Contrato de mantenimiento ATU por vencer – revisar y enviar renovación', category: 'Mantenimiento' },
+  { key: 'maintenance_client_rejected',      label: 'Cliente rechazó el mantenimiento (firmó en la app) – visitas canceladas', category: 'Mantenimiento' },
+  { key: 'maintenance_no_access',            label: 'Visita de mantenimiento sin acceso (no había nadie)', category: 'Mantenimiento' },
   { key: 'maintenance_renewal_paid',         label: 'Renovación de contrato ATU pagada – visitas nuevas creadas', category: 'Mantenimiento' },
 
   // ── Solicitudes de Cotización ────────────────────────────────────────────

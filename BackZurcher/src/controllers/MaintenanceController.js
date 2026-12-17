@@ -1,4 +1,7 @@
-const { Work, MaintenanceVisit, MaintenanceMedia, Staff, Permit } = require('../data');
+const { Work, MaintenanceVisit, MaintenanceMedia, Staff, Permit, Reminder, ReminderAssignment } = require('../data');
+const { getRoutedStaff } = require('../utils/getRoutedStaff');
+const { generateMaintenanceRejectionPDF } = require('../utils/pdfGenerators/maintenanceRejectionPdfGenerator');
+const { geocodeAddress } = require('../services/geoService');
 const { uploadBufferToCloudinary, deleteFromCloudinary } = require('../utils/cloudinaryUploader');
 const cloudinary = require('cloudinary').v2;
 const { Op } = require('sequelize');
@@ -912,7 +915,8 @@ const getAssignedMaintenances = async (req, res) => {
     if (onlyCompleted === 'true') {
       whereClause.status = 'completed';
     } else if (excludeCompleted === 'true') {
-      whereClause.status = { [Op.ne]: 'completed' };
+      // Las canceladas tampoco son trabajo pendiente para el técnico
+      whereClause.status = { [Op.notIn]: ['completed', 'cancelled_by_client', 'cancelled_other', 'skipped'] };
     }
 
     // ✅ OPTIMIZACIÓN: Usar JOIN directo en lugar de query separada
@@ -2214,6 +2218,269 @@ const cancelMaintenanceOther = async (req, res) => {
   }
 };
 
+// ═══════════════════════════════════════════════════════════════════
+// 🚫 Rechazo firmado por el cliente y 🚪 "no había nadie" (desde la app)
+// ═══════════════════════════════════════════════════════════════════
+
+const OPEN_VISIT_STATUSES = ['pending_scheduling', 'scheduled', 'assigned', 'postponed_no_access'];
+
+// Fecha de hoy en Florida (YYYY-MM-DD), para no saltar de día por UTC a la noche
+const todayFlorida = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+/**
+ * 📍 Ubicación del celular al cancelar: la guarda y calcula la distancia a la casa
+ * (coordenadas de la casa desde la caché de los mapas). Nunca falla: sin datos devuelve nulls.
+ */
+const resolveCancelLocation = async (body, propertyAddress) => {
+  const lat = Number(body?.latitude);
+  const lng = Number(body?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+    return { location: null, distanceM: null, text: 'Ubicación: no disponible (sin permiso o sin GPS)' };
+  }
+  const accuracy = Number(body?.accuracy);
+  const location = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+  let distanceM = null;
+  try {
+    const house = await Promise.race([
+      geocodeAddress(propertyAddress),
+      new Promise(resolve => setTimeout(() => resolve(null), 6000)),
+    ]);
+    if (house?.lat != null && house?.lng != null) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(house.lat - lat);
+      const dLng = toRad(house.lng - lng);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat)) * Math.cos(toRad(house.lat)) * Math.sin(dLng / 2) ** 2;
+      distanceM = Math.round(2 * R * Math.asin(Math.sqrt(a)));
+    }
+  } catch (err) {
+    console.warn('[MaintenanceController] No se pudo calcular la distancia a la casa:', err.message);
+  }
+  const acc = Number.isFinite(accuracy) && accuracy > 0 ? ` (±${Math.round(accuracy)} m)` : '';
+  const dist = distanceM == null ? '' : distanceM >= 1000
+    ? ` — a ${(distanceM / 1000).toFixed(1)} km de la casa ⚠️`
+    : ` — a ${distanceM} m de la casa${distanceM > 300 ? ' ⚠️' : ''}`;
+  return {
+    location,
+    distanceM,
+    text: `Ubicación: https://maps.google.com/?q=${location}${acc}${dist}`,
+  };
+};
+
+/** Orden en "Mis órdenes" para el responsable configurado (o los owners si no hay). */
+const createMaintenanceOrder = async ({ routingKey, work, title, description, createdById }) => {
+  try {
+    let recipients = await getRoutedStaff(routingKey);
+    if (!recipients.length) {
+      recipients = await Staff.findAll({ where: { role: 'owner', isActive: true }, attributes: ['id', 'name'] });
+    }
+    if (!recipients.length) return;
+
+    const reminder = await Reminder.create({
+      title: `${title} — ${work?.propertyAddress || ''}`.slice(0, 200),
+      description,
+      type: 'system',
+      priority: 'high',
+      linkedEntityType: 'work',
+      linkedEntityId: String(work?.idWork || ''),
+      linkedEntityLabel: (work?.propertyAddress || '').slice(0, 200),
+      createdBy: createdById || recipients[0].id,
+    });
+    await ReminderAssignment.bulkCreate(
+      recipients.map(s => ({ reminderId: reminder.id, staffId: s.id, completed: false })),
+      { ignoreDuplicates: true }
+    );
+  } catch (err) {
+    // Nunca bloquear la acción del técnico por esto
+    console.error('[MaintenanceController] Error creando orden automática:', err.message);
+  }
+};
+
+// --- El cliente rechaza el mantenimiento y firma en el celular ---
+// Cancela esta visita y TODAS las pendientes de la obra, guarda el PDF firmado.
+const rejectMaintenanceWithSignature = async (req, res) => {
+  try {
+    const { visitId } = req.params;
+    const signerName = String(req.body.signerName || '').trim();
+    const reason = String(req.body.reason || '').trim();
+    let signature = req.body.signature;
+    if (typeof signature === 'string') {
+      try { signature = JSON.parse(signature); } catch { signature = null; }
+    }
+    const currentUserId = req.staff?.id || req.user?.id;
+
+    if (!signerName) {
+      return res.status(400).json({ error: true, message: 'Falta el nombre de quien firma.' });
+    }
+    const strokes = Array.isArray(signature?.strokes) ? signature.strokes.filter(s => Array.isArray(s) && s.length) : [];
+    const totalPoints = strokes.reduce((n, s) => n + s.length, 0);
+    if (!strokes.length || totalPoints < 5) {
+      return res.status(400).json({ error: true, message: 'Falta la firma del cliente.' });
+    }
+
+    const visit = await MaintenanceVisit.findByPk(visitId, {
+      include: [{
+        model: Work, as: 'work',
+        attributes: ['idWork', 'propertyAddress'],
+        include: [{ model: Permit, attributes: ['applicantName', 'applicantEmail'] }],
+      }],
+    });
+    if (!visit) {
+      return res.status(404).json({ error: true, message: 'Visita de mantenimiento no encontrada.' });
+    }
+    if (visit.status === 'completed') {
+      return res.status(400).json({ error: true, message: 'Esta visita ya está completada.' });
+    }
+
+    const work = visit.work;
+    const permit = work?.Permit;
+    const technician = currentUserId ? await Staff.findByPk(currentUserId, { attributes: ['name'] }) : null;
+
+    const openVisits = await MaintenanceVisit.findAll({
+      where: { workId: visit.workId, status: { [Op.in]: OPEN_VISIT_STATUSES } },
+      attributes: ['id', 'visitNumber'],
+    });
+    const otherIds = openVisits.map(v => v.id).filter(id => id !== visit.id);
+    const signedAt = new Date();
+    const loc = await resolveCancelLocation(req.body, work?.propertyAddress);
+
+    const pdfBuffer = await generateMaintenanceRejectionPDF({
+      propertyAddress: work?.propertyAddress,
+      clientName: permit?.applicantName,
+      signerName,
+      technicianName: technician?.name,
+      visitNumber: visit.visitNumber,
+      cancelledVisits: otherIds.length + 1,
+      reason,
+      signature,
+      signedAt,
+      location: loc.location,
+    });
+
+    const upload = await uploadBufferToCloudinary(pdfBuffer, {
+      folder: 'zurcher/maintenance-rejections',
+      resource_type: 'raw',
+      public_id: `maintenance_rejection_${visit.id}_${Date.now()}`,
+      format: 'pdf',
+    });
+    const pdfUrl = upload.secure_url;
+    const today = todayFlorida();
+
+    await visit.update({
+      status: 'cancelled_by_client',
+      cancellationReason: `El cliente rechazó el mantenimiento y firmó el documento (${signerName}).${reason ? ` Motivo: ${reason}` : ''}`,
+      cancellationDate: today,
+      actualVisitDate: today,
+      client_rejection_pdf_url: pdfUrl,
+      client_rejection_signer_name: signerName,
+      completed_by_staff_id: currentUserId || null,
+      cancel_location: loc.location,
+      cancel_distance_m: loc.distanceM,
+    });
+
+    if (otherIds.length) {
+      await MaintenanceVisit.update({
+        status: 'cancelled_by_client',
+        cancellationReason: `Cancelada: el cliente rechazó el mantenimiento en la visita #${visit.visitNumber} (documento firmado).`,
+        cancellationDate: today,
+        client_rejection_pdf_url: pdfUrl,
+        client_rejection_signer_name: signerName,
+      }, { where: { id: { [Op.in]: otherIds } } });
+    }
+
+    console.log(`🚫 [MaintenanceController] Rechazo firmado en ${work?.propertyAddress}: ${otherIds.length + 1} visita(s) cancelada(s)`);
+
+    // Copia al cliente (si tenemos su email)
+    if (permit?.applicantEmail) {
+      sendEmail({
+        to: permit.applicantEmail,
+        subject: `Maintenance service declined - ${work?.propertyAddress || ''}`,
+        text: `Hello ${signerName},\n\nAttached is a copy of the document you signed declining the maintenance service for ${work?.propertyAddress || 'your property'}.\n\nIf you change your mind, contact us at any time.\n\nZurcher Septic\nwww.zurcherseptic.com`,
+        attachments: [{ filename: 'Maintenance_Service_Decline.pdf', content: pdfBuffer, contentType: 'application/pdf' }],
+      }).catch(err => console.error('⚠️ No se pudo enviar el rechazo al cliente:', err.message));
+    }
+
+    await createMaintenanceOrder({
+      routingKey: 'maintenance_client_rejected',
+      work,
+      title: 'Cliente rechazó el mantenimiento',
+      description: `Orden automática: ${signerName} firmó el rechazo del mantenimiento en la visita #${visit.visitNumber}` +
+        `${technician?.name ? ` (técnico: ${technician.name})` : ''}. Se cancelaron ${otherIds.length + 1} visita(s).` +
+        `${reason ? `\nMotivo: ${reason}` : ''}\n${loc.text}\nDocumento firmado: ${pdfUrl}`,
+      createdById: currentUserId,
+    });
+
+    res.json({
+      success: true,
+      message: `Mantenimiento rechazado. Se cancelaron ${otherIds.length + 1} visita(s).`,
+      cancelledVisits: otherIds.length + 1,
+      pdfUrl,
+    });
+  } catch (error) {
+    console.error('❌ Error registrando rechazo firmado:', error);
+    res.status(500).json({ error: true, message: 'No se pudo registrar el rechazo. Intentá de nuevo.' });
+  }
+};
+
+// --- No había nadie: se cancela solo esta visita, con foto de prueba obligatoria ---
+const markMaintenanceNoAccess = async (req, res) => {
+  try {
+    const { visitId } = req.params;
+    const notes = String(req.body.notes || '').trim();
+    const currentUserId = req.staff?.id || req.user?.id;
+
+    if (!req.file) {
+      return res.status(400).json({ error: true, message: 'Sacá una foto del frente de la casa como prueba.' });
+    }
+
+    const visit = await MaintenanceVisit.findByPk(visitId, {
+      include: [{ model: Work, as: 'work', attributes: ['idWork', 'propertyAddress'] }],
+    });
+    if (!visit) {
+      return res.status(404).json({ error: true, message: 'Visita de mantenimiento no encontrada.' });
+    }
+    if (visit.status === 'completed') {
+      return res.status(400).json({ error: true, message: 'Esta visita ya está completada.' });
+    }
+
+    const upload = await uploadBufferToCloudinary(req.file.buffer, {
+      folder: 'zurcher/maintenance-no-access',
+      resource_type: 'image',
+    });
+    const today = todayFlorida();
+    const technician = currentUserId ? await Staff.findByPk(currentUserId, { attributes: ['name'] }) : null;
+    const loc = await resolveCancelLocation(req.body, visit.work?.propertyAddress);
+
+    await visit.update({
+      status: 'cancelled_other',
+      cancellationReason: `No había nadie en la visita (sin acceso).${notes ? ` ${notes}` : ''}`,
+      cancellationDate: today,
+      actualVisitDate: today,
+      no_access_photo_url: upload.secure_url,
+      completed_by_staff_id: currentUserId || null,
+      cancel_location: loc.location,
+      cancel_distance_m: loc.distanceM,
+    });
+
+    console.log(`🚪 [MaintenanceController] Visita ${visitId} cancelada: no había nadie`);
+
+    await createMaintenanceOrder({
+      routingKey: 'maintenance_no_access',
+      work: visit.work,
+      title: 'Visita de mantenimiento sin acceso',
+      description: `Orden automática: no había nadie en la visita #${visit.visitNumber}` +
+        `${technician?.name ? ` (técnico: ${technician.name})` : ''}. La visita quedó cancelada.` +
+        `${notes ? `\nNota: ${notes}` : ''}\n${loc.text}\nFoto: ${upload.secure_url}`,
+      createdById: currentUserId,
+    });
+
+    res.json({ success: true, message: 'Visita cancelada: no había nadie.', photoUrl: upload.secure_url });
+  } catch (error) {
+    console.error('❌ Error marcando visita sin acceso:', error);
+    res.status(500).json({ error: true, message: 'No se pudo registrar. Intentá de nuevo.' });
+  }
+};
+
 module.exports = {
   scheduleInitialMaintenanceVisits, // Exportar para uso interno
   scheduleMaintenanceVisits, // Nueva función para programar manualmente
@@ -2233,5 +2500,7 @@ module.exports = {
   // 🆕 Nuevas funciones para cancelaciones
   cancelMaintenanceByClient,   // Cliente no quiere mantenimiento
   postponeMaintenanceNoAccess, // Cliente no está presente
-  cancelMaintenanceOther       // Otros motivos
+  cancelMaintenanceOther,      // Otros motivos
+  rejectMaintenanceWithSignature, // 🚫 Rechazo firmado desde la app (cancela todas)
+  markMaintenanceNoAccess,        // 🚪 No había nadie (cancela esta visita)
 };

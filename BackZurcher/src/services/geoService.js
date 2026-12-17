@@ -51,6 +51,41 @@ async function geocodeNominatim(address) {
   return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
 }
 
+/**
+ * 📍 Coordenadas → dirección de calle ("123 Main St, Lehigh Acres, FL 33936"), para el sello de las fotos.
+ * OpenStreetMap Nominatim (comparte el límite de 1 consulta/seg). Cache en memoria por ~10 m.
+ * Devuelve null si no encuentra o tarda.
+ */
+const reverseCache = new Map();
+async function reverseGeocode(lat, lng, { timeoutMs = 5000 } = {}) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  if (reverseCache.has(key)) return reverseCache.get(key);
+
+  try {
+    const wait = lastNominatimCall + 1100 - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    lastNominatimCall = Date.now();
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${lat}&lon=${lng}`;
+    const data = await fetchJson(url, timeoutMs);
+    const a = data?.address;
+    if (!a) return null;
+
+    const street = [a.house_number, a.road || a.pedestrian || a.footway].filter(Boolean).join(' ');
+    const city = a.city || a.town || a.village || a.hamlet || a.suburb || a.county || '';
+    const stateCode = (a['ISO3166-2-lvl4'] || '').split('-')[1] || a.state || '';
+    const stateZip = [stateCode, a.postcode].filter(Boolean).join(' ');
+    const text = [street, city, stateZip].filter(Boolean).join(', ') || data.display_name || null;
+
+    if (reverseCache.size > 500) reverseCache.clear();
+    reverseCache.set(key, text);
+    return text;
+  } catch (err) {
+    console.warn(`⚠️ [Geo] reverse falló para ${key}: ${err.message}`);
+    return null;
+  }
+}
+
 const toResult = (row) => (row && row.status === 'ok' && row.latitude != null
   ? { lat: Number(row.latitude), lng: Number(row.longitude), source: row.source }
   : null);
@@ -178,4 +213,4 @@ async function drivingMatrix(points) {
   return value;
 }
 
-module.exports = { HQ_ADDRESS, geocodeAddress, geocodeMany, setManualLocation, drivingMatrix, normalizeAddress };
+module.exports = { HQ_ADDRESS, geocodeAddress, reverseGeocode, geocodeMany, setManualLocation, drivingMatrix, normalizeAddress };
