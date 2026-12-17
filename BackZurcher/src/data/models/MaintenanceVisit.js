@@ -372,6 +372,29 @@ module.exports = (sequelize) => {
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    // 🚫 Rechazo firmado por el cliente (cancela todas las visitas pendientes de la obra)
+    client_rejection_pdf_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
+    client_rejection_signer_name: {
+      type: DataTypes.STRING(200),
+      allowNull: true,
+    },
+    // 🚪 Foto de prueba cuando no había nadie en la visita
+    no_access_photo_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
+    // 📍 Dónde estaba el celular al cancelar, y a cuántos metros de la casa
+    cancel_location: {
+      type: DataTypes.STRING(60),
+      allowNull: true,
+    },
+    cancel_distance_m: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
     signature_url: {
       type: DataTypes.STRING,
       allowNull: true,

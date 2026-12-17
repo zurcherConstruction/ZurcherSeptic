@@ -2,6 +2,7 @@ const { Work, Permit, Budget, Material, Inspection, Image, Staff, InstallationDe
 
 const convertPdfDataToUrl = require('../utils/convertPdfDataToUrl');
 const { sendNotifications } = require('../utils/notifications/notificationManager');
+const { buildPhotoStamp } = require('../utils/photoStamp');
 const {  deleteFromCloudinary, uploadBufferToCloudinary } = require('../utils/cloudinaryUploader'); // Asegúrate de importar la función de subida a Cloudinary
 const { cloudinary } = require('../utils/cloudinaryConfig');
 const multer = require('multer');
@@ -1310,9 +1311,22 @@ const addImagesToWork = async (req, res) => {
       return res.status(400).json({ error: true, message: 'Etapa no válida' });
     }
     console.log("Controlador addImagesToWork: Intentando subir a Cloudinary...");
+    // 🏷️ Sello con dirección, fecha/hora y GPS grabado en la foto (si falla, se sube sin sello)
+    let stamp = null;
+    try {
+      stamp = await buildPhotoStamp(req.file.buffer, {
+        address: work.propertyAddress,
+        dateTime: req.body.takenAt || req.body.capturedAt || dateTime,
+        latitude: req.body.latitude,
+        longitude: req.body.longitude,
+      });
+    } catch (stampError) {
+      console.warn('⚠️ No se pudo armar el sello de la foto:', stampError.message);
+    }
     const cloudinaryResult = await uploadBufferToCloudinary(req.file.buffer, {
       folder: `works/${idWork}/${stage}`,
-      resource_type: "image"
+      resource_type: "image",
+      ...(stamp ? { transformation: stamp } : {}),
     });
     
     

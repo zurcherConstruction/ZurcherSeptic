@@ -136,6 +136,25 @@ const VisitCard = ({ visit, onClick }) => {
                   {visit.status === 'cancelled_other' && 'Motivo de cancelación:'}
                 </p>
                 <p className="text-sm text-gray-600 mt-1">{visit.cancellationReason}</p>
+                {(visit.client_rejection_pdf_url || visit.no_access_photo_url || visit.cancel_location) && (
+                  <div className="flex flex-wrap gap-3 mt-1">
+                    {visit.client_rejection_pdf_url && (
+                      <a href={visit.client_rejection_pdf_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline">
+                        📄 Rechazo firmado{visit.client_rejection_signer_name ? ` (${visit.client_rejection_signer_name})` : ''}
+                      </a>
+                    )}
+                    {visit.no_access_photo_url && (
+                      <a href={visit.no_access_photo_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 underline">
+                        📷 Foto (no había nadie)
+                      </a>
+                    )}
+                    {visit.cancel_location && (
+                      <a href={`https://maps.google.com/?q=${visit.cancel_location}`} target="_blank" rel="noopener noreferrer" className={`text-xs underline ${visit.cancel_distance_m > 300 ? "text-red-600 font-semibold" : "text-blue-600"}`}>
+                        📍 Ubicación del técnico{visit.cancel_distance_m != null ? ` (a ${visit.cancel_distance_m >= 1000 ? (visit.cancel_distance_m / 1000).toFixed(1) + " km" : visit.cancel_distance_m + " m"} de la casa)` : ""}
+                      </a>
+                    )}
+                  </div>
+                )}
                 
                 {/* Fecha de cancelación */}
                 {visit.cancellationDate && (

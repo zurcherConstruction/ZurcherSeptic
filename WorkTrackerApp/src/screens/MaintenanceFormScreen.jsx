@@ -21,6 +21,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import PdfViewer from '../utils/PdfViewer';
+import VisitCancelActions from '../components/VisitCancelActions';
 import axios from 'axios';
 import { API_URL } from '../utils/axios';
 import Toast from 'react-native-toast-message';
@@ -469,6 +470,29 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
   };
 
   const handleOpenPdf = async (pdfSource) => {
+    // 🌐 En la versión web no hay sistema de archivos del celular: se abre en otra pestaña
+    if (Platform.OS === 'web') {
+      try {
+        if (typeof pdfSource === 'string' && /^https?:\/\//.test(pdfSource)) {
+          window.open(pdfSource, '_blank', 'noopener');
+          return;
+        }
+        let bytes;
+        if (pdfSource?.type === 'Buffer' && Array.isArray(pdfSource.data)) {
+          bytes = new Uint8Array(pdfSource.data);
+        } else if (typeof pdfSource === 'string') {
+          const b64 = pdfSource.startsWith('data:') ? pdfSource.split(',')[1] : pdfSource;
+          bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        } else {
+          throw new Error('Formato de PDF no reconocido');
+        }
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        window.open(url, '_blank', 'noopener');
+      } catch (error) {
+        Alert.alert('Error al abrir PDF', error.message);
+      }
+      return;
+    }
     try {
       let fileUri;
 
@@ -1457,6 +1481,44 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
           </View>
         )}
 
+        {/* 📄 Contrato de mantenimiento: firmado digital, documento cargado (ej. firmado en papel) o falta */}
+        {visitData.work && 'maintenanceContractSignedUrl' in visitData.work && (() => {
+          const w = visitData.work;
+          if (w.maintenanceContractSignedUrl) {
+            return (
+              <TouchableOpacity style={styles.contractButton} onPress={() => handleOpenPdf(w.maintenanceContractSignedUrl)}>
+                <Ionicons name="document-text-outline" size={22} color="#065f46" />
+                <View style={{ marginLeft: 8, flex: 1 }}>
+                  <Text style={styles.contractButtonText}>Contrato de mantenimiento firmado</Text>
+                  {w.maintenanceContractSignedAt && (
+                    <Text style={styles.contractSubtext}>
+                      Firmado el {new Date(w.maintenanceContractSignedAt).toLocaleDateString('es-ES')}
+                    </Text>
+                  )}
+                </View>
+                <Ionicons name="open-outline" size={18} color="#065f46" />
+              </TouchableOpacity>
+            );
+          }
+          if (w.maintenanceServiceUrl) {
+            // Contrato cargado a mano (firmado en papel): se muestra igual que el firmado
+            return (
+              <TouchableOpacity style={styles.contractButton} onPress={() => handleOpenPdf(w.maintenanceServiceUrl)}>
+                <Ionicons name="document-text-outline" size={22} color="#065f46" />
+                <View style={{ marginLeft: 8, flex: 1 }}>
+                  <Text style={styles.contractButtonText}>Contrato de mantenimiento</Text>
+                </View>
+                <Ionicons name="open-outline" size={18} color="#065f46" />
+              </TouchableOpacity>
+            );
+          }
+          return (
+            <View style={styles.contractMissing}>
+              <Text style={styles.contractMissingText}>⚠️ Sin contrato de mantenimiento</Text>
+            </View>
+          );
+        })()}
+
         <View style={styles.visitInfo}>
           <Text style={styles.infoText}>
             📅 Fecha: {visitData.scheduledDate ? new Date(visitData.scheduledDate + 'T12:00:00').toLocaleDateString('es-ES') : 'N/A'}
@@ -2153,6 +2215,19 @@ const MaintenanceFormScreen = ({ route, navigation }) => {
             )}
           </TouchableOpacity>
         )}
+
+        {/* 🚫 Rechazo del cliente / 🚪 No había nadie - solo visitas sin completar */}
+        {!isCompletedVisit && !isEditing && (
+          <VisitCancelActions
+            visitId={visit.id}
+            propertyAddress={permitData?.propertyAddress || visitData.work?.propertyAddress}
+            onDone={() => {
+              stopAutosave();
+              clearOfflineData(visit.id).catch(() => {});
+              navigation.goBack();
+            }}
+          />
+        )}
       </View>
 
       <View style={{ height: 40 }} />
@@ -2265,6 +2340,40 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderLeftWidth: 4,
     borderLeftColor: '#ffa000',
+  },
+  contractButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#d1fae5',
+    borderWidth: 1,
+    borderColor: '#6ee7b7',
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 12,
+  },
+  contractButtonText: {
+    color: '#065f46',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  contractSubtext: {
+    color: '#047857',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  contractMissing: {
+    backgroundColor: '#fee2e2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 12,
+  },
+  contractMissingText: {
+    color: '#991b1b',
+    fontWeight: '600',
+    fontSize: 13,
+    textAlign: 'center',
   },
   pdfButtonsContainer: {
     flexDirection: 'row',

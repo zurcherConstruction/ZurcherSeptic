@@ -128,6 +128,21 @@ router.post('/:visitId/postpone-no-access',
     MaintenanceController.postponeMaintenanceNoAccess
 );
 
+// 🚫 El cliente rechaza el mantenimiento y firma en el celular (cancela todas las pendientes)
+router.post('/:visitId/client-rejection',
+    verifyToken,
+    allowRoles(['admin', 'owner', 'maintenance', 'worker', 'capataz']),
+    MaintenanceController.rejectMaintenanceWithSignature
+);
+
+// 🚪 No había nadie en la visita (cancela esta visita, foto obligatoria)
+router.post('/:visitId/no-access',
+    verifyToken,
+    allowRoles(['admin', 'owner', 'maintenance', 'worker', 'capataz']),
+    upload.single('photo'),
+    MaintenanceController.markMaintenanceNoAccess
+);
+
 // 🚫 Cancelar visita por otros motivos
 router.post('/:visitId/cancel-other',
     verifyToken,

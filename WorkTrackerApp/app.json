@@ -21,7 +21,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.zurcher.construction",
-      "buildNumber": "55",
+      "buildNumber": "56",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Use Face ID to authenticate yourself and access your account",
@@ -36,7 +36,8 @@
           "UNAuthorizationOptionAlert": true,
           "UNAuthorizationOptionBadge": true,
           "UNAuthorizationOptionSound": true
-        }
+        },
+        "NSLocationWhenInUseUsageDescription": "The app uses your location while you use it to stamp job photos with the address, date and GPS position, and to record where a maintenance visit was cancelled. Location is never tracked in the background."
       }
     },
     "android": {
@@ -50,7 +51,9 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
         "WAKE_LOCK",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -63,6 +66,14 @@
           "android": {
             "enableJetifier": true
           }
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "The app uses your location while you use it to stamp job photos with the address, date and GPS position, and to record where a maintenance visit was cancelled. Location is never tracked in the background.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
         }
       ]
     ],
