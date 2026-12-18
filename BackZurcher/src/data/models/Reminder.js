@@ -92,6 +92,14 @@ module.exports = (sequelize) => {
       allowNull: true,
       field: 'completed_at'
     },
+    // Quién marcó la orden como completada (migración 20261218-reminder-completed-by)
+    completedById: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: { model: 'Staffs', key: 'id' },
+      onDelete: 'SET NULL',
+      field: 'completed_by'
+    },
   }, {
     tableName: 'ReminderAssignments',
     timestamps: true,

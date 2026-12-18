@@ -278,6 +278,7 @@ module.exports = {
 
       assignment.completed = !assignment.completed;
       assignment.completedAt = assignment.completed ? new Date() : null;
+      assignment.completedById = assignment.completed ? myStaffId : null;
       await assignment.save();
 
       res.json({
@@ -338,6 +339,14 @@ module.exports = {
         ],
       });
 
+      // Nombres de quienes completaron (puede ser alguien fuera del tablero)
+      const completedByIds = [...new Set(assignments.map(a => a.completedById).filter(Boolean))];
+      const completedByNames = {};
+      if (completedByIds.length) {
+        const people = await Staff.findAll({ where: { id: { [Op.in]: completedByIds } }, attributes: ['id', 'name'], raw: true });
+        people.forEach(p => { completedByNames[p.id] = p.name; });
+      }
+
       // Group by staffId
       const staffMap = {};
       staffList.forEach(s => {
@@ -368,6 +377,8 @@ module.exports = {
             id: a.id,
             completed: a.completed,
             completedAt: a.completedAt,
+            completedById: a.completedById || null,
+            completedByName: a.completedById ? (completedByNames[a.completedById] || null) : null,
           },
         });
       });

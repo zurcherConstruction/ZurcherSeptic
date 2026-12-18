@@ -187,11 +187,12 @@ const sendChangeOrderToClient = async (req, res) => {
       return res.status(500).json({ error: true, message: 'No se pudo cargar la información del trabajo asociado al Change Order.' });
     }
 
-    // Permitir enviar si está en 'draft' o 'pendingAdminReview'
-    if (changeOrder.status !== 'pendingAdminReview' && changeOrder.status !== 'draft') {
+    // Permitir enviar si está en 'draft' o 'pendingAdminReview', y reenviar si ya está esperando
+    // respuesta del cliente (se reusan los mismos enlaces, el email anterior sigue sirviendo)
+    if (!['pendingAdminReview', 'draft', 'pendingClientApproval'].includes(changeOrder.status)) {
       return res.status(400).json({
         error: true,
-        message: `El Change Order no puede ser enviado en su estado actual: ${changeOrder.status}. Debe estar en 'pendingAdminReview' o 'draft'.`
+        message: `El Change Order no puede ser enviado en su estado actual: ${changeOrder.status}.`
       });
     }
     if (!changeOrder.totalCost || changeOrder.totalCost <= 0) {
@@ -249,8 +250,27 @@ const sendChangeOrderToClient = async (req, res) => {
       return res.status(400).json({ error: true, message: 'No se pudo encontrar el email del cliente.' });
     }
 
-    const approvalToken = uuidv4();
-    const rejectionToken = uuidv4();
+    // Tokens: si ya existen (doble clic / reintento simultáneo) se reusan, así todos los
+    // emails enviados comparten el mismo enlace y ninguno queda inválido.
+    let approvalToken = changeOrder.approvalToken;
+    let rejectionToken = changeOrder.rejectionToken;
+    if (!approvalToken || !rejectionToken) {
+      const newApproval = uuidv4();
+      const newRejection = uuidv4();
+      // Reclamo atómico: solo el primer envío fija los tokens
+      const [claimed] = await ChangeOrder.update(
+        { approvalToken: newApproval, rejectionToken: newRejection },
+        { where: { id: changeOrder.id, approvalToken: null } }
+      );
+      if (claimed) {
+        approvalToken = newApproval;
+        rejectionToken = newRejection;
+      } else {
+        const fresh = await ChangeOrder.findByPk(changeOrder.id, { attributes: ['approvalToken', 'rejectionToken'] });
+        approvalToken = fresh.approvalToken;
+        rejectionToken = fresh.rejectionToken;
+      }
+    }
     changeOrder.approvalToken = approvalToken;
     changeOrder.rejectionToken = rejectionToken;
     

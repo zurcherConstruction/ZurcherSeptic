@@ -20,6 +20,28 @@ const addDays = (date, days) => {
 
 const toDateOnly = (date) => date.toISOString().split('T')[0];
 
+// Fecha de hoy en Florida como 'YYYY-MM-DD' (el servidor corre en UTC)
+const floridaToday = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date());
+
+// Normaliza un DATEONLY (string o Date) a 'YYYY-MM-DD' sin correrlo por zona horaria
+const dateOnlyStr = (value) => {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const m = String(value).match(/(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+};
+
+const addDaysStr = (ymd, days) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+const diffDays = (fromYmd, toYmd) =>
+  Math.round((new Date(`${toYmd}T00:00:00Z`) - new Date(`${fromYmd}T00:00:00Z`)) / 86400000);
+
 const companyLabel = (asset) => {
   if (asset.companyType === 'zurcher') return 'ZURCHER';
   if (asset.companyType === 'invertech') return 'INVERTECH';
@@ -40,40 +62,58 @@ const expiryKinds = [
   },
 ];
 
-async function createReminderAndNotifyOwners({ owners, asset, kind, expiryDate }) {
-  const dueDate = toDateOnly(expiryDate);
+/**
+ * Etapa de aviso según los días que faltan. Cada etapa crea UNA orden (se deduplica por título),
+ * así el aviso se repite aunque la orden anterior se haya marcado como completada:
+ *  - 30 a 8 días antes  → aviso inicial
+ *  - 7 a 1 días antes   → segundo aviso
+ *  - vencido            → aviso el día del vencimiento y después uno por semana,
+ *                         hasta que se actualice la fecha o el activo se dé de baja
+ */
+function getAlertStage(kind, assetName, dueDate, daysLeft) {
+  if (daysLeft > ALERT_DAYS) return null;
+  if (daysLeft > 7) {
+    return { title: `${kind.title} - ${assetName} (${dueDate})`, priority: 'high', overdue: false };
+  }
+  if (daysLeft > 0) {
+    return { title: `${kind.title} en 7 dias - ${assetName} (${dueDate})`, priority: 'high', overdue: false };
+  }
+  const week = Math.floor(-daysLeft / 7);
+  return {
+    title: `VENCIDO: ${kind.title} - ${assetName} (${dueDate})${week > 0 ? ` - semana ${week}` : ''}`,
+    priority: 'urgent',
+    overdue: true,
+  };
+}
+
+async function createReminderAndNotifyOwners({ owners, asset, kind, dueDate, daysLeft, stage }) {
   const linkedEntityType = 'fleet';
   const linkedEntityId = String(asset.id);
   const label = companyLabel(asset);
   const plateOrSerial = asset.licensePlate || asset.serialNumber || 'N/D';
 
-  const reminderTitle = `${kind.title} - ${asset.name} (${dueDate})`;
+  const existing = await Reminder.findOne({
+    where: { linkedEntityType, linkedEntityId, title: stage.title },
+  });
+  if (existing) return false;
+
+  const statusLine = stage.overdue
+    ? `VENCIDO hace ${-daysLeft} dias. Si ya se renovo, actualizar la fecha en Fleet para que el sistema deje de avisar.`
+    : `Faltan ${daysLeft} dias.`;
+
   const description = [
     `Empresa: ${label}`,
     `Activo: ${asset.name}`,
     `Identificacion: ${plateOrSerial}`,
     `${kind.title}: ${dueDate}`,
-    `Faltan ${Math.max(0, Math.ceil((new Date(dueDate) - new Date()) / (1000 * 60 * 60 * 24)))} dias.`,
+    statusLine,
   ].join('\n');
 
-  const existing = await Reminder.findOne({
-    where: {
-      linkedEntityType,
-      linkedEntityId,
-      dueDate,
-      title: reminderTitle,
-    },
-  });
-
-  if (existing) {
-    return false;
-  }
-
   const reminder = await Reminder.create({
-    title: reminderTitle,
+    title: stage.title,
     description,
     type: 'tagged',
-    priority: 'high',
+    priority: stage.priority,
     dueDate,
     linkedEntityType,
     linkedEntityId,
@@ -87,13 +127,14 @@ async function createReminderAndNotifyOwners({ owners, asset, kind, expiryDate }
   );
 
   const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/fleet/${asset.id}`;
+  const color = stage.overdue ? '#dc2626' : '#1d4ed8';
 
   for (const owner of owners) {
     if (!owner.email) continue;
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1f2937;">
-        <h2 style="color: #1d4ed8; margin-bottom: 8px;">Recordatorio de Flota</h2>
-        <p style="margin-top: 0; color: #4b5563;">Se genero un recordatorio automatico en el sistema.</p>
+        <h2 style="color: ${color}; margin-bottom: 8px;">${stage.overdue ? 'Vencimiento de Flota SIN RENOVAR' : 'Recordatorio de Flota'}</h2>
+        <p style="margin-top: 0; color: #4b5563;">${statusLine}</p>
 
         <div style="background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin: 16px 0;">
           <p style="margin: 0 0 8px;"><strong>Empresa:</strong> ${label}</p>
@@ -102,21 +143,19 @@ async function createReminderAndNotifyOwners({ owners, asset, kind, expiryDate }
           <p style="margin: 0;"><strong>${kind.title}:</strong> ${dueDate}</p>
         </div>
 
-        <a href="${dashboardUrl}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:600;">
+        <a href="${dashboardUrl}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:600;">
           Ver activo en Fleet
         </a>
-
-        <p style="margin-top: 18px; font-size: 12px; color: #6b7280;">
-          Este email se envia una sola vez por cada alerta generada.
-        </p>
       </div>
     `;
 
     await sendEmail({
       to: owner.email,
-      subject: `Fleet Alert: ${kind.title} - ${asset.name}`,
+      subject: stage.overdue
+        ? `Fleet VENCIDO: ${kind.title} - ${asset.name} (${dueDate})`
+        : `Fleet Alert: ${kind.title} - ${asset.name} (${dueDate})`,
       html,
-      text: `${kind.title} proximamente: ${asset.name} (${dueDate})`,
+      text: `${kind.title}: ${asset.name} (${dueDate}) - ${statusLine}`,
     });
   }
 
@@ -127,30 +166,20 @@ const checkFleetExpiryReminders = async () => {
   try {
     console.log('\n🔍 [CRON - FLEET REMINDERS] Verificando vencimientos de flota...');
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const maxDate = addDays(today, ALERT_DAYS);
+    const today = floridaToday();
+    const maxDate = addDaysStr(today, ALERT_DAYS);
 
     // Routing configurable: usa el responsable asignado a cada tipo de evento
     const registrationOwners = await getRoutedStaff('fleet_registration');
     const insuranceOwners    = await getRoutedStaff('fleet_insurance');
 
+    // Incluye los ya vencidos (sin límite inferior): siguen avisando hasta que se actualice la fecha
     const assets = await FleetAsset.findAll({
       where: {
         status: { [Op.ne]: 'retired' },
         [Op.or]: [
-          {
-            registrationExpiry: {
-              [Op.gte]: toDateOnly(today),
-              [Op.lte]: toDateOnly(maxDate),
-            },
-          },
-          {
-            insuranceExpiry: {
-              [Op.gte]: toDateOnly(today),
-              [Op.lte]: toDateOnly(maxDate),
-            },
-          },
+          { registrationExpiry: { [Op.lte]: maxDate } },
+          { insuranceExpiry: { [Op.lte]: maxDate } },
         ],
       },
       order: [['name', 'ASC']],
@@ -165,22 +194,19 @@ const checkFleetExpiryReminders = async () => {
 
     for (const asset of assets) {
       for (const kind of expiryKinds) {
-        const dateValue = asset[kind.field];
-        if (!dateValue) continue;
+        const dueDate = dateOnlyStr(asset[kind.field]);
+        if (!dueDate) continue;
 
-        const expiryDate = new Date(dateValue);
-        expiryDate.setHours(0, 0, 0, 0);
-
-        if (expiryDate < today || expiryDate > maxDate) continue;
+        const daysLeft = diffDays(today, dueDate);
+        const stage = getAlertStage(kind, asset.name, dueDate, daysLeft);
+        if (!stage) continue;
 
         const owners = kind.key === 'registration' ? registrationOwners : insuranceOwners;
-        const created = await createReminderAndNotifyOwners({
-          owners,
-          asset,
-          kind,
-          expiryDate,
-        });
+        if (!owners.length) continue;
 
+        const created = await createReminderAndNotifyOwners({
+          owners, asset, kind, dueDate, daysLeft, stage,
+        });
         if (created) createdCount += 1;
       }
     }

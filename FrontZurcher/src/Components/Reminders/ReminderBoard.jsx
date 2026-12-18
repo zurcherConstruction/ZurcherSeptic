@@ -986,6 +986,13 @@ function ReminderRow({ reminder, onToggle, onDelete, isOwner, currentStaffId, to
           {reminder.title}
         </p>
 
+        {done && assignment?.completedByName && (
+          <p className="text-[10px] text-emerald-600 truncate">
+            ✓ Completada por {assignment.completedByName}
+            {assignment.completedAt ? ` · ${fmtDateTime(assignment.completedAt)}` : ''}
+          </p>
+        )}
+
         {/* Metadata — una sola línea, sin wrap */}
         <div className="flex items-center gap-1 mt-0.5 overflow-hidden">
           {/* Prioridad */}
