@@ -762,13 +762,17 @@ const [budgetPdfUrl, setBudgetPdfUrl] = useState('');
 
   const needsStoneExtractionCO = work?.stoneExtractionCONeeded === true;
 
-  const handleSendCOToClient = async (coId) => {
+  const [sendingCOId, setSendingCOId] = useState(null);
+  const handleSendCOToClient = async (coId, isResend = false) => {
+    if (sendingCOId) return; // evita doble envío
+    if (isResend && !window.confirm('¿Reenviar esta Orden de Cambio al cliente? Le llegará un nuevo email con los mismos enlaces (el email anterior sigue funcionando).')) return;
     if (!coId) {
       console.error("ID de Orden de Cambio no válido para enviar.");
       alert("Error: ID de Orden de Cambio no válido.");
       return;
     }
    
+    setSendingCOId(coId);
     try {
       const result = await dispatch(sendChangeOrderToClient(coId));
       if (result && !result.error) {
@@ -780,8 +784,9 @@ const [budgetPdfUrl, setBudgetPdfUrl] = useState('');
       }
     } catch (error) {
       alert(`Error al enviar la Orden de Cambio: ${error.message}`);
+    } finally {
+      setSendingCOId(null);
     }
-    // Opcional: Ocultar indicador de carga
   };
   const handleEditCO = (coToEdit) => {
    
@@ -3405,9 +3410,20 @@ const handleUploadInstalledImage = async () => {
                             {!isViewOnly && (co.status === 'draft' || co.status === 'pendingAdminReview') && !co.pdfUrl && (
                               <button
                                 onClick={() => handleSendCOToClient(co.id)}
-                                className="ml-2 px-3 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1"
+                                disabled={!!sendingCOId}
+                                className="ml-2 px-3 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 disabled:opacity-60 disabled:cursor-wait"
                               >
-                                Enviar al Cliente
+                                {sendingCOId === co.id ? 'Enviando...' : 'Enviar al Cliente'}
+                              </button>
+                            )}
+                            {!isViewOnly && co.status === 'pendingClientApproval' && (
+                              <button
+                                onClick={() => handleSendCOToClient(co.id, true)}
+                                disabled={!!sendingCOId}
+                                title="Reenviar el email al cliente con los mismos enlaces de aprobación/rechazo"
+                                className="ml-2 px-3 py-1 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-300 hover:bg-blue-100 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 disabled:opacity-60 disabled:cursor-wait"
+                              >
+                                {sendingCOId === co.id ? 'Reenviando...' : 'Reenviar'}
                               </button>
                             )}
 
